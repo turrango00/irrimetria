@@ -409,7 +409,7 @@
   // Paso 2
   function step2(d) {
     return [`
-      <div><h2 class="title">¿Qué trabajo vas a hacer?</h2></div>
+      <div><h2 class="title">¿Qué trabajo vas a hacer?</h2><p class="lead">Opcional.</p></div>
       <div class="choices" role="radiogroup">${CFG.tiposTrabajo.map(t => `
         <button class="choice" role="radio" aria-checked="${d.tipoTrabajo === t.id}" data-act="pick" data-field="tipoTrabajo" data-value="${t.id}">
           <span class="c-ico">${icon(t.icon, 'i-l')}</span><span class="c-name">${esc(t.label)}</span><span class="tick">${icon('check')}</span></button>`).join('')}</div>
@@ -449,7 +449,7 @@
         ${photoBlock('serial', d)}
       </div>
       ${dev && dev.tablero ? `<div class="card">
-        <div class="field" data-wrap="tablero"><label class="label" for="f-tablero">Modelo de panel</label>
+        <div class="field" data-wrap="tablero"><label class="label" for="f-tablero">Modelo de tablero</label>
           <input class="input" id="f-tablero" data-field="tablero" value="${esc(d.tablero)}" placeholder="${esc(tabl[0] ? 'Ej.: ' + tabl[0] : 'Modelo del tablero')}" autocomplete="off">
           <div data-sug="tablero">${tableroSug(d)}</div></div>
         ${photoBlock('tablero', d)}
@@ -479,10 +479,7 @@
     if (step === 1) {
       // Ningún dato es obligatorio en este paso.
     }
-    if (step === 2) {
-      if (!d.tipoTrabajo) errs.push([null, 'Elegí el tipo de trabajo.']);
-      else if (d.tipoTrabajo === 'otro' && !d.tipoTrabajoOtro.trim()) errs.push(['tipoTrabajoOtro', 'Describí el trabajo.']);
-    }
+    // Paso 2: opcional.
     if (step === 4) {
       const falta = PUNTOS.find(p => !d.puntos[p.key]);
       if (falta) errs.push([null, `Falta confirmar el punto: ${falta.name}.`]);
@@ -491,9 +488,9 @@
       if (!d.dispositivo) errs.push([null, 'Elegí el dispositivo.']);
       else {
         if (d.dispositivo === 'OTRO' && !d.dispositivoOtro.trim()) errs.push(['dispositivoOtro', 'Escribí qué dispositivo es.']);
-        if (!d.serial.trim() && !d.serialFoto) errs.push(['serial', 'Escribí el número de serie o sacale una foto a la etiqueta.']);
+        // Serial: opcional. Modelo de tablero: obligatorio para CVP y FC (escrito o con foto).
         const dev = devInfo(d.dispositivo);
-        if (dev && dev.tablero && !d.tablero.trim() && !d.tableroFoto) errs.push(['tablero', 'Escribí el modelo de panel o sacale una foto.']);
+        if (dev && dev.tablero && !d.tablero.trim() && !d.tableroFoto) errs.push(['tablero', 'Escribí el modelo de tablero o sacale una foto.']);
       }
     }
     return errs;
@@ -843,7 +840,7 @@
       <dl class="review">${rows.map(([k, v]) => `<div class="review-row"><dt>${k}</dt><dd class="num">${esc(v || '-')}</dd></div>`).join('')}</dl></div>`;
     return [
       sec('Ubicación', 1, [['Cliente', d.cliente], ['Campo', d.campo], ['Pivote', d.pivote], ['Nº de equipo', d.equipo], ['Instaladores', [d.operario && d.operario.name, d.acompanante].filter(Boolean).join(' y ')], ['Fecha', fmtDate(d.createdAt)]]),
-      sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de panel', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
+      sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de tablero', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
       sec('Datos del equipo', 3, [['Configuración', d.configuracion], ['Caudal de cartilla', d.caudal && d.caudal + ' m³/h'], ['Lámina mínima', d.lamina && d.lamina + ' mm'], ['Horas vuelta al 100%', d.horasVuelta && d.horasVuelta + ' h'], ['Tensión de panel', d.tensionPanel && d.tensionPanel + ' V'], ['Presión de panel', d.presionPanel && d.presionPanel + ' bar'], ['Presión de manómetro', d.presionManometro && d.presionManometro + ' bar']]),
       sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', ptxt(d.puntos.calle)], ['Voladizo', ptxt(d.puntos.voladizo)], ['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])
     ].join('');
