@@ -1,7 +1,7 @@
 /* Configuración de la app. Es el único archivo que hace falta tocar para
    conectar el servidor, sumar instaladores o cambiar umbrales. */
 self.APP_CONFIG = {
-  version: '0.2.0-beta',
+  version: '0.2.2-beta',
 
   // URL /exec de la implementación del Apps Script (ver README).
   // Vacía = la app funciona igual, pero los trabajos quedan en el celular.
@@ -22,12 +22,12 @@ self.APP_CONFIG = {
   ],
 
   dispositivos: [
-    { id: 'FC', label: 'Field Commander', tablero: true },
-    { id: 'CVP', label: 'Commander VP', tablero: true },
     { id: 'IL', label: 'Icon Link' },
-    { id: 'CL', label: 'Crop Link' },
+    { id: 'CVP', label: 'Commander VP', tablero: true },
+    { id: 'FC', label: 'Field Commander', tablero: true },
     { id: 'AT', label: 'Aqua Trac' },
-    { id: 'WS', label: 'Estación meteorológica' },
+    { id: 'CL', label: 'Crop Link' },
+    { id: 'WS', label: 'Weather Station' },
     { id: 'OTRO', label: 'Otro' }
   ],
 
