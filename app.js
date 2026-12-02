@@ -28,7 +28,7 @@
     const t = $('#toast');
     t.innerHTML = `<div role="status">${icon(ic, 'i-s')}${esc(msg)}</div>`;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.innerHTML = ''; }, 2200);
+    toastTimer = setTimeout(() => { t.innerHTML = ''; }, msg.length > 40 ? 5000 : 2200);
   }
   function confirmSheet(title, text, okLabel, cancelLabel) {
     return new Promise(resolve => {
@@ -1053,6 +1053,7 @@
     S.photoReading[kind] = false;
     if (S.draft !== d) return;
     if (r && r.ok && r.valor) { d[kind] = String(r.valor).trim(); d[kind + 'Fuente'] = 'foto'; saveDraft(true); vibrate(30); }
+    else toast('No se pudo leer la foto' + (r && r.error ? ': ' + String(r.error).slice(0, 90) : '.'), 'circle-alert');
     if (S.screen === 'wizard' && d.step === 3) render('none');
   }
   async function onGpsPhoto(key, file) {
@@ -1068,7 +1069,7 @@
     S.photoReading['gps_' + key] = false;
     if (r && r.ok && r.lat != null && r.lon != null) {
       S.manual[key] = { lat: String(r.lat), lon: String(r.lon) }; S.manual[key + '_leido'] = true; vibrate(30);
-    } else toast('No se pudo leer la coordenada. Escribila a mano.', 'circle-alert');
+    } else toast('No se pudo leer la coordenada' + (r && r.error ? ': ' + String(r.error).slice(0, 90) : '. Escribila a mano.'), 'circle-alert');
     if (S.screen === 'wizard' && S.draft.step === 4) render('none');
   }
 
