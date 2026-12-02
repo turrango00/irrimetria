@@ -118,8 +118,7 @@
   function back() {
     if (S.screen === 'wizard') {
       const d = S.draft;
-      if (d.step === 4 && d.sub > 0) { d.sub--; saveDraft(); return render('back'); }
-      if (d.step > 1) { d.step--; if (d.step === 4) d.sub = 2; saveDraft(); return render('back'); }
+      if (d.step > 1) { d.step--; saveDraft(); return render('back'); }
       return setScreen('home', 'back');
     }
     setScreen('home', 'back');
@@ -130,11 +129,12 @@
     return {
       id: uid(), createdAt: Date.now(), updatedAt: Date.now(), operario: S.operario,
       step: 1, sub: 0,
-      cliente: '', campo: '', pivote: '',
+      cliente: '', campo: '', pivote: '', equipo: '', acompanante: '',
       tipoTrabajo: '', tipoTrabajoOtro: '',
       dispositivo: '', dispositivoOtro: '',
       serial: '', serialFoto: null, serialFuente: '',
-      tablero: '', tableroFoto: null, tableroFuente: '',
+      tablero: '', tableroFoto: null, tableroFuente: '', nroPanel: '',
+      configuracion: '', tensionPanel: '', presionPanel: '', presionManometro: '', caudal: '', lamina: '', horasVuelta: '',
       puntos: { centro: null, calle: null, voladizo: null },
       anguloPanel: '', pivoteDetenido: false
     };
@@ -399,8 +399,10 @@
       <input class="input" id="f-${key}" data-field="${key}" value="${esc(d[key])}" placeholder="${ph}" autocomplete="off" autocapitalize="words" enterkeyhint="next">
       <div data-sug="${key}">${suggestHTML(key)}</div></div>`;
     return [`
-      <div><h2 class="title">¿Dónde es el trabajo?</h2><p class="lead"><span class="date-chip">${icon('clock', 'i-s')}${esc(fmtDate(d.createdAt))}</span></p></div>
-      <div>${f('cliente', 'Cliente o firma', 'Ej.: Barakat')}${f('campo', 'Campo o establecimiento', 'Ej.: La Maroma')}${f('pivote', 'Nombre del pivote', 'Ej.: Pivote 3')}</div>`,
+      <div><h2 class="title">¿Dónde es el trabajo?</h2><p class="lead"><span class="date-chip">${icon('clock', 'i-s')}${esc(fmtDate(d.createdAt))}</span></p><p class="lead">Completá lo que tengas. Ningún dato es obligatorio.</p></div>
+      <div>${f('cliente', 'Cliente o firma', 'Ej.: Satusagger')}${f('campo', 'Campo o establecimiento', 'Ej.: La Alcira')}${f('pivote', 'Nombre del pivote', 'Ej.: Pivote 3')}
+        <div class="field" data-wrap="equipo"><label class="label" for="f-equipo">Nº de equipo</label><input class="input num" id="f-equipo" data-field="equipo" value="${esc(d.equipo)}" placeholder="Ej.: L2.EQ41" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+        <div class="field" data-wrap="acompanante"><label class="label" for="f-acomp">Compañero de instalación</label><input class="input" id="f-acomp" data-field="acompanante" value="${esc(d.acompanante)}" placeholder="Si fuiste con alguien" autocomplete="off" autocapitalize="words"></div></div>`,
       nextBtn()];
   }
 
@@ -447,12 +449,22 @@
         ${photoBlock('serial', d)}
       </div>
       ${dev && dev.tablero ? `<div class="card">
-        <div class="field" data-wrap="tablero"><label class="label" for="f-tablero">Tipo de tablero</label>
+        <div class="field" data-wrap="tablero"><label class="label" for="f-tablero">Modelo de panel</label>
           <input class="input" id="f-tablero" data-field="tablero" value="${esc(d.tablero)}" placeholder="${esc(tabl[0] ? 'Ej.: ' + tabl[0] : 'Modelo del tablero')}" autocomplete="off">
           <div data-sug="tablero">${tableroSug(d)}</div></div>
         ${photoBlock('tablero', d)}
-      </div>` : ''}` : ''}`,
+        <div class="field" data-wrap="nroPanel" style="margin-top:16px"><label class="label" for="f-nropanel">Nº de panel</label><input class="input num" id="f-nropanel" data-field="nroPanel" value="${esc(d.nroPanel)}" autocomplete="off" spellcheck="false"></div>
+      </div>` : ''}
+      ${equipoCard(d)}` : ''}`,
       nextBtn()];
+  }
+  function equipoCard(d) {
+    const num = (key, label, unit, ph) => `<div class="field" data-wrap="${key}"><label class="label" for="f-${key}">${label}</label>
+      <div class="input-wrap"><input class="input num" id="f-${key}" data-field="${key}" inputmode="decimal" value="${esc(d[key])}" placeholder="${ph}" autocomplete="off" style="padding-right:70px"><span class="suffix">${unit}</span></div></div>`;
+    return `<div class="card"><div class="card-title" style="margin-bottom:4px">Datos del equipo</div><p class="hint" style="margin:0 0 14px">Opcionales. Cargá los que tengas a mano.</p>
+      <div class="field" data-wrap="configuracion"><label class="label" for="f-configuracion">Configuración del equipo</label><input class="input" id="f-configuracion" data-field="configuracion" value="${esc(d.configuracion)}" placeholder="Ej.: 10 tramos 8000 x 54 m, voladizo 25 m" autocomplete="off"></div>
+      ${num('caudal', 'Caudal de cartilla', 'm³/h', 'Ej.: 150,1')}${num('lamina', 'Lámina mínima', 'mm', 'Ej.: 1,6')}${num('horasVuelta', 'Horas en dar la vuelta al 100%', 'h', 'Ej.: 11,5')}
+      ${num('tensionPanel', 'Tensión de panel', 'V', 'Ej.: 480')}${num('presionPanel', 'Presión de panel', 'bar', 'Ej.: 0')}${num('presionManometro', 'Presión de manómetro', 'bar', 'Ej.: 0')}</div>`;
   }
   function tableroSug(d) {
     const q = norm(d.tablero), list = allTableros();
@@ -465,9 +477,7 @@
   function validate(step) {
     const d = S.draft, errs = [];
     if (step === 1) {
-      if (!d.cliente.trim()) errs.push(['cliente', 'Completá el cliente o firma.']);
-      if (!d.campo.trim()) errs.push(['campo', 'Completá el campo o establecimiento.']);
-      if (!d.pivote.trim()) errs.push(['pivote', 'Completá el nombre del pivote.']);
+      // Ningún dato es obligatorio en este paso.
     }
     if (step === 2) {
       if (!d.tipoTrabajo) errs.push([null, 'Elegí el tipo de trabajo.']);
@@ -483,7 +493,7 @@
         if (d.dispositivo === 'OTRO' && !d.dispositivoOtro.trim()) errs.push(['dispositivoOtro', 'Escribí qué dispositivo es.']);
         if (!d.serial.trim() && !d.serialFoto) errs.push(['serial', 'Escribí el número de serie o sacale una foto a la etiqueta.']);
         const dev = devInfo(d.dispositivo);
-        if (dev && dev.tablero && !d.tablero.trim() && !d.tableroFoto) errs.push(['tablero', 'Escribí el tipo de tablero o sacale una foto.']);
+        if (dev && dev.tablero && !d.tablero.trim() && !d.tableroFoto) errs.push(['tablero', 'Escribí el modelo de panel o sacale una foto.']);
       }
     }
     return errs;
@@ -508,7 +518,8 @@
     const p = PUNTOS[d.sub];
     const pt = d.puntos[p.key];
     const mode = S.coordMode[p.key] || 'gps';
-    const pts = `<div class="points">${PUNTOS.map((x, i) => `<button class="pt ${i === d.sub ? 'now' : ''} ${d.puntos[x.key] ? 'done' : ''}" data-act="goto-pt" data-i="${i}">${icon(d.puntos[x.key] ? 'circle-check' : x.icon)}${esc(x.short)}</button>`).join('')}</div>`;
+    const ptInfo = q => !q ? 'Falta' : q.acc != null ? `±${nf(q.acc, 1)} m` : (q.metodo === 'foto' ? 'Foto' : 'Manual');
+    const pts = `<div class="points">${PUNTOS.map((x, i) => { const q = d.puntos[x.key]; const bad = q && q.acc != null && q.acc > CFG.gps.buena; return `<button class="pt ${i === d.sub ? 'now' : ''} ${q ? 'done' : ''}" data-act="goto-pt" data-i="${i}">${icon(q ? 'circle-check' : x.icon)}<span>${esc(x.short)}</span><span class="pt-acc num ${bad ? 'bad' : ''}">${esc(ptInfo(q))}</span></button>`; }).join('')}</div>`;
     const where = `<div class="where"><span class="badge-icon">${icon(p.icon, 'i-l')}</span><div><h2 class="title">${esc(p.name)}</h2><p class="lead">${esc(p.where)}</p></div></div>`;
     let body;
     if (pt) body = confirmedCard(pt, p);
@@ -546,7 +557,8 @@
     const pt = d.puntos[p.key];
     const mode = S.coordMode[p.key] || 'gps';
     if (pt) {
-      if (d.sub < 2) return `<button class="btn btn-primary" data-act="next-pt">Siguiente punto${icon('chevron-right')}</button>`;
+      const nextI = [1, 2, 3].map(k => (d.sub + k) % 3).find(i => !d.puntos[PUNTOS[i].key]);
+      if (nextI != null) return `<button class="btn btn-primary" data-act="next-pt" data-i="${nextI}">Ir a ${esc(PUNTOS[nextI].short.toLowerCase())}${icon('chevron-right')}</button>`;
       return `<button class="btn btn-primary" data-act="next">Ver resultado${icon('chevron-right')}</button>`;
     }
     if (mode === 'gps') {
@@ -624,6 +636,8 @@
 
   function instrumentHTML(diagMode) {
     return `<section class="instrument" aria-live="polite">
+      <div class="readout"><div class="big num" id="g-big">--<small>m</small></div>
+        <div class="state idle" id="g-state">${icon('satellite', 'i-s')}<span>Listo para medir</span></div></div>
       <svg class="radar" viewBox="0 0 300 300" role="img" aria-label="Indicador de precisión del GPS">
         <circle cx="150" cy="150" r="140" fill="#1D3D32"/>
         <circle class="ring" cx="150" cy="150" r="40"/><circle class="ring" cx="150" cy="150" r="75"/><circle class="ring" cx="150" cy="150" r="115"/>
@@ -635,8 +649,6 @@
         <g id="g-dots"></g>
         <circle cx="150" cy="150" r="5" fill="#F4F6F5"/><circle id="g-ok" cx="150" cy="150" r="0" fill="none" stroke="#5FD39A" stroke-width="3"/>
       </svg>
-      <div class="readout"><div class="big num" id="g-big">--<small>m</small></div>
-        <div class="state idle" id="g-state">${icon('satellite', 'i-s')}<span>Listo para medir</span></div></div>
       <p class="inst-msg" id="g-msg">${diagMode ? 'Tocá Empezar para iniciar una medición de prueba.' : 'Tocá Empezar medición. Si el celular pide permiso de ubicación, tocá Permitir.'}</p>
       <div class="bar" id="g-bar" hidden><i></i></div>
       <div class="inst-stats num" id="g-stats"></div>
@@ -815,8 +827,8 @@
     const copyBtn = (v, label) => `<button class="copy-btn" data-act="copy" data-value="${v.toFixed(1)}" aria-label="Copiar ${esc(label)}">${icon('copy', 'i-s')}Copiar</button>`;
     return `
       <div class="results">
-        <div class="result"><div><div class="r-label">Ángulo 0° desplazado del norte</div><div class="r-val num">${fmtAngle(res.angulo0)}</div></div>${copyBtn(res.angulo0, 'ángulo 0°')}</div>
-        <div class="result"><div><div class="r-label">Ángulo de camino</div><div class="r-val num">${fmtAngle(res.anguloCamino)}</div></div>${copyBtn(res.anguloCamino, 'ángulo de camino')}</div>
+        <div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(res.angulo0)}</div></div>${copyBtn(res.angulo0, 'Panel 0')}</div>
+        <div class="result"><div><div class="r-label">Camino del pivot</div><div class="r-val num">${fmtAngle(res.anguloCamino)}</div></div>${copyBtn(res.anguloCamino, 'Camino del pivot')}</div>
       </div>
       <div class="schematic" id="schematic"></div>
       <div class="dist"><div class="card"><span>Centro a voladizo</span><b class="num">${fmtM(res.distVoladizo)}</b></div><div class="card"><span>Centro a calle</span><b class="num">${fmtM(res.distCalle)}</b></div></div>
@@ -830,8 +842,9 @@
     const sec = (title, step, rows) => `<div class="card"><div class="review-h"><b>${title}</b>${editable ? `<button class="btn btn-ghost" data-act="edit-step" data-step="${step}">${icon('pencil', 'i-s')}Editar</button>` : ''}</div>
       <dl class="review">${rows.map(([k, v]) => `<div class="review-row"><dt>${k}</dt><dd class="num">${esc(v || '-')}</dd></div>`).join('')}</dl></div>`;
     return [
-      sec('Ubicación', 1, [['Cliente', d.cliente], ['Campo', d.campo], ['Pivote', d.pivote], ['Fecha', fmtDate(d.createdAt)]]),
-      sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Tablero', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')]] : [])]),
+      sec('Ubicación', 1, [['Cliente', d.cliente], ['Campo', d.campo], ['Pivote', d.pivote], ['Nº de equipo', d.equipo], ['Instaladores', [d.operario && d.operario.name, d.acompanante].filter(Boolean).join(' y ')], ['Fecha', fmtDate(d.createdAt)]]),
+      sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de panel', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
+      sec('Datos del equipo', 3, [['Configuración', d.configuracion], ['Caudal de cartilla', d.caudal && d.caudal + ' m³/h'], ['Lámina mínima', d.lamina && d.lamina + ' mm'], ['Horas vuelta al 100%', d.horasVuelta && d.horasVuelta + ' h'], ['Tensión de panel', d.tensionPanel && d.tensionPanel + ' V'], ['Presión de panel', d.presionPanel && d.presionPanel + ' bar'], ['Presión de manómetro', d.presionManometro && d.presionManometro + ' bar']]),
       sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', ptxt(d.puntos.calle)], ['Voladizo', ptxt(d.puntos.voladizo)], ['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])
     ].join('');
   }
@@ -853,7 +866,7 @@
   function schematicSVG(d, res) {
     const C = d.puntos.centro, V = d.puntos.voladizo, A = d.puntos.calle;
     const lv = G.toLocal(C, V), la = G.toLocal(C, A);
-    const W = 340, H = 330, cx = 170, cy = 178, maxR = 118;
+    const W = 340, H = 330, cx = 170, cy = 178, maxR = 108;
     const R = Math.max(res.distVoladizo, 1);
     const k = maxR / Math.max(R, res.distCalle, 1);
     const P = (b, r) => [cx + r * Math.sin(b * Math.PI / 180), cy - r * Math.cos(b * Math.PI / 180)];
@@ -865,10 +878,20 @@
       return `M${s[0].toFixed(1)} ${s[1].toFixed(1)} A${r} ${r} 0 ${delta > 180 ? 1 : 0} 1 ${e[0].toFixed(1)} ${e[1].toFixed(1)}`;
     };
     const lab = (pt, txt, color, b) => {
-      const s = Math.sin(b * Math.PI / 180), c = -Math.cos(b * Math.PI / 180);
-      const x = pt[0] + s * 14, y = pt[1] + c * 14 + 4;
-      const anchor = s > 0.3 ? 'start' : s < -0.3 ? 'end' : 'middle';
-      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="12.5" font-weight="700" fill="${color}">${txt}</text>`;
+      const sn = Math.sin(b * Math.PI / 180), cs = -Math.cos(b * Math.PI / 180);
+      let x = pt[0] + sn * 14, y = pt[1] + cs * 14 + 4;
+      let anchor = sn > 0.3 ? 'start' : sn < -0.3 ? 'end' : 'middle';
+      const w = txt.length * 7.4;
+      if (anchor === 'start' && x + w > W - 6) { anchor = 'end'; x = pt[0] - 8; y = pt[1] - 14; }
+      if (anchor === 'end' && x - w < 6) { anchor = 'start'; x = pt[0] + 8; y = pt[1] - 14; }
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="12.5" font-weight="700" fill="${color}" paint-order="stroke" stroke="#fff" stroke-width="3">${txt}</text>`;
+    };
+    // Etiqueta "Panel 0" sobre la propia recta (al 60 %), corrida hacia el lado antihorario para no pisar al voladizo
+    const lab0 = () => {
+      const r = R * k * 0.6, b = res.angulo0, q = P(b, r);
+      const off = P(b - 90, 16);
+      const x = q[0] + (off[0] - cx), y = q[1] + (off[1] - cy) + 4;
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="#237D55" paint-order="stroke" stroke="#fff" stroke-width="3">Panel 0</text>`;
     };
     const mid1 = P(res.angulo0 / 2, 30), mid2 = P(res.angulo0 + res.anguloCamino / 2, 86);
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Esquema del pivote con el norte arriba">
@@ -887,8 +910,8 @@
       <circle cx="${pa[0].toFixed(1)}" cy="${pa[1].toFixed(1)}" r="6" fill="#B07C00"/>
       <circle cx="${p0[0].toFixed(1)}" cy="${p0[1].toFixed(1)}" r="4" fill="#237D55"/>
       <circle cx="${cx}" cy="${cy}" r="7" fill="#fff" stroke="#142D25" stroke-width="3"/>
-      ${lab(pv, 'Voladizo', '#142D25', res.rumboVoladizo)}${lab(pa, 'Calle', '#8A6200', res.rumboCalle)}${lab(p0, '0°', '#237D55', res.angulo0)}
-      <g font-size="11.5" font-weight="600" fill="#56655E"><line x1="14" y1="${H - 12}" x2="34" y2="${H - 12}" stroke="#237D55" stroke-width="3" stroke-dasharray="6 4"/><text x="40" y="${H - 8}">Recta 0°</text>
+      ${lab(pv, 'Voladizo', '#142D25', res.rumboVoladizo)}${lab(pa, 'Calle', '#8A6200', res.rumboCalle)}${lab0()}
+      <g font-size="11.5" font-weight="600" fill="#56655E"><line x1="14" y1="${H - 12}" x2="34" y2="${H - 12}" stroke="#237D55" stroke-width="3" stroke-dasharray="6 4"/><text x="40" y="${H - 8}">Panel 0</text>
       <line x1="112" y1="${H - 12}" x2="132" y2="${H - 12}" stroke="#142D25" stroke-width="3"/><text x="138" y="${H - 8}">Voladizo</text>
       <line x1="210" y1="${H - 12}" x2="230" y2="${H - 12}" stroke="#B07C00" stroke-width="3"/><text x="236" y="${H - 8}">Calle</text></g>
     </svg>`;
@@ -925,8 +948,8 @@
         <div class="done-hero"><div class="circle">${icon('check')}</div><h2 class="title">Trabajo guardado en el celular</h2><p class="lead">${esc(job ? [job.pivote, job.campo].join(', ') : '')}</p></div>
         ${sendState(job)}
         ${job ? `<div class="results">
-          <div class="result"><div><div class="r-label">Ángulo 0° desplazado del norte</div><div class="r-val num">${fmtAngle(job.resultado.angulo0)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.angulo0.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div>
-          <div class="result"><div><div class="r-label">Ángulo de camino</div><div class="r-val num">${fmtAngle(job.resultado.anguloCamino)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.anguloCamino.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div></div>` : ''}
+          <div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(job.resultado.angulo0)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.angulo0.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div>
+          <div class="result"><div><div class="r-label">Camino del pivot</div><div class="r-val num">${fmtAngle(job.resultado.anguloCamino)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.anguloCamino.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div></div>` : ''}
       </main>
       <footer class="bottom"><button class="btn btn-secondary" data-act="home">${icon('house')}Inicio</button><button class="btn btn-primary" data-act="new">${icon('plus')}Otro trabajo</button></footer>`;
   }
@@ -1078,6 +1101,10 @@
         localStorage.setItem('operario', JSON.stringify(S.operario)); setScreen('home'); break;
       }
       case 'next': {
+        if (d.step === 4) {
+          const fi = PUNTOS.findIndex(p => !d.puntos[p.key]);
+          if (fi >= 0) { stopMeter(); d.sub = fi; saveDraft(); render('none'); return toast(`Falta medir: ${PUNTOS[fi].name}`, 'circle-alert'); }
+        }
         const errs = validate(d.step);
         if (errs.length) return showErrors(errs);
         if (d.step === 4) {
@@ -1085,7 +1112,7 @@
           const e2 = [];
           if (!isFinite(ang) || ang < 0 || ang >= 360) e2.push(['anguloPanel', 'Escribí el ángulo del panel, entre 0 y 359,9°.']);
           if (!d.pivoteDetenido) e2.push(['pivoteDetenido', 'Confirmá que el pivote quedó detenido.']);
-          if (e2.length) return showErrors(e2);
+          if (e2.length) { if (d.sub !== 2) { d.sub = 2; saveDraft(); render('none'); } return showErrors(e2); }
         }
         d.step++; saveDraft(); stopMeter(); render(); break;
       }
@@ -1097,7 +1124,7 @@
         if (t.dataset.field !== 'tablero') ['cliente', 'campo', 'pivote'].forEach(f => { const b = $(`[data-sug="${f}"]`); if (b && f !== t.dataset.field) b.innerHTML = suggestHTML(f); });
         break;
       }
-      case 'goto-pt': { const i = +t.dataset.i; if (i <= d.sub || PUNTOS.slice(0, i).every(p => d.puntos[p.key])) { stopMeter(); d.sub = i; saveDraft(); render('none'); } break; }
+      case 'goto-pt': { const i = +t.dataset.i; if (i !== d.sub) { stopMeter(); d.sub = i; saveDraft(); render('none'); } break; }
       case 'mode': stopMeter(); S.coordMode[PUNTOS[d.sub].key] = t.dataset.mode; render('none'); break;
       case 'gps-start': S.meter.start(); refreshBottom(); { const ins = $('.instrument'); ins && ins.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
       case 'gps-cancel': S.meter.stop(); S.meter.reset(); paintInstrument(S.meter); S.meter._lastPhase = 'idle'; refreshBottom(); break;
@@ -1109,7 +1136,7 @@
       }
       case 'manual-use': useManual(); break;
       case 'redo-pt': d.puntos[PUNTOS[d.sub].key] = null; saveDraft(); render('none'); break;
-      case 'next-pt': d.sub++; saveDraft(); render(); break;
+      case 'next-pt': stopMeter(); d.sub = +t.dataset.i; saveDraft(); render(); break;
       case 'toggle-detenido': d.pivoteDetenido = !d.pivoteDetenido; t.setAttribute('aria-checked', d.pivoteDetenido); saveDraft(); vibrate(10); break;
       case 'edit-step': d.step = +t.dataset.step; d.sub = 0; saveDraft(); render('back'); break;
       case 'save-job': t.disabled = true; await saveJob(); break;
