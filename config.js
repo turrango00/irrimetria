@@ -1,16 +1,17 @@
 /* Configuración de la app. Es el único archivo que hace falta tocar para
    conectar el servidor, sumar instaladores o cambiar umbrales. */
 self.APP_CONFIG = {
-  version: '0.1.0-beta',
+  version: '0.2.0-beta',
 
   // URL /exec de la implementación del Apps Script (ver README).
   // Vacía = la app funciona igual, pero los trabajos quedan en el celular.
-  appsScriptUrl: '',
+  appsScriptUrl: 'https://script.google.com/macros/s/AKfycbz5nb5LY-GPZV_cO7t_C71fRiKpHis4O36Ahx9T8RXSSZq8OBMd13mi0Fy2CNeJyyEB/exec',
 
   // Instaladores: el link de cada uno es index.html?op=<clave>
   operarios: {
-    dario: 'Darío'
-    // juan: 'Juan', pedro: 'Pedro'
+    dario: 'Darío',
+    andres: 'Andrés',
+    ian: 'Ian'
   },
 
   tiposTrabajo: [
@@ -31,7 +32,7 @@ self.APP_CONFIG = {
   ],
 
   // Modelos de tablero conocidos (se pueden sumar también desde el Sheet, pestaña Config).
-  tableros: ['CAMS'],
+  tableros: ['CAMS', 'Select2'],
 
   gps: {
     buena: 5,            // m: verde
