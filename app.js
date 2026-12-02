@@ -1190,6 +1190,7 @@
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
     S.screen = S.operario ? 'home' : 'name';
     render('none');
+    if (self.__booted) self.__booted();
     const sp = $('#splash'); sp.classList.add('out'); setTimeout(() => sp.remove(), 300);
     setupSW();
     await loadConfig();

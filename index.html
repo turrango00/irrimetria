@@ -22,9 +22,31 @@
     <svg class="mark" viewBox="0 0 48 48"><circle cx="24" cy="24" r="16.5" fill="none" stroke="#F4F6F5" stroke-width="3"/><path d="M24 24 L24 9.5 A14.5 14.5 0 0 1 36.6 16.8 Z" fill="#237D55"/><line x1="24" y1="24" x2="38.3" y2="15.7" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><line x1="24" y1="5" x2="24" y2="10" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="24" r="3" fill="#F4F6F5"/></svg>
     <div class="name">Irrisur <span>Telemetría</span></div>
   </div>
+  <div id="rescue" style="display:none;position:fixed;inset:0;z-index:200;background:#142D25;color:#F4F6F5;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px;text-align:center;font-family:system-ui,sans-serif">
+    <div style="font-size:20px;font-weight:700">La app no pudo abrir</div>
+    <div style="color:#A9BDB4;max-width:300px">Tocá Reparar para descargar la versión nueva. Tus trabajos guardados no se borran.</div>
+    <button id="rescue-btn" style="min-height:56px;padding:0 28px;border:0;border-radius:14px;background:#237D55;color:#fff;font-size:17px;font-weight:700">Reparar</button>
+  </div>
   <div id="app"></div>
   <div id="toast" aria-live="polite"></div>
   <noscript>Esta app necesita JavaScript activado.</noscript>
+  <script>
+    /* Modo rescate: si la app no termina de abrir, ofrece borrar la caché de archivos
+       (no los trabajos, que están en IndexedDB) y volver a descargar todo. */
+    (function () {
+      function show() { var r = document.getElementById('rescue'); if (r && document.getElementById('splash')) r.style.display = 'flex'; }
+      var t = setTimeout(show, 8000);
+      window.addEventListener('error', function () { setTimeout(show, 300); });
+      window.addEventListener('unhandledrejection', function () { setTimeout(show, 300); });
+      window.__booted = function () { clearTimeout(t); };
+      document.getElementById('rescue-btn').onclick = function () {
+        var jobs = [];
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        Promise.all(jobs).catch(function () {}).then(function () { location.replace('index.html?r=' + Date.now()); });
+      };
+    })();
+  </script>
   <script src="config.js"></script>
   <script src="icons.js"></script>
   <script src="geo.js"></script>

@@ -4,7 +4,7 @@
      "Actualizar ahora" en el inicio, así nunca interrumpe un trabajo en curso.
    - No toca IndexedDB: trabajos, borradores y fotos se conservan siempre.
    Al publicar cambios, subir el número de VERSION. */
-const VERSION = 'v0.2.3-beta-2';
+const VERSION = 'v0.2.4-beta-1';
 const CACHE = 'irrisur-tel-' + VERSION;
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './icons.js', './geo.js', './db.js', './app.js',
@@ -13,7 +13,8 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+  // cache: 'reload' evita reutilizar una copia vieja del navegador al armar la caché nueva
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
   // sin skipWaiting(): la versión nueva espera a que el usuario la acepte
 });
 
