@@ -303,7 +303,7 @@
     return `<div class="wordmark">${markSvg()}<div>Irrisur <span>Telemetría</span></div></div>`;
   }
   function markSvg() {
-    return `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16.5" fill="none" stroke="#F4F6F5" stroke-width="3"/><path d="M24 24 L24 9.5 A14.5 14.5 0 0 1 36.6 16.8 Z" fill="#237D55"/><line x1="24" y1="24" x2="38.3" y2="15.7" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><line x1="24" y1="5" x2="24" y2="10" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="24" r="3" fill="#F4F6F5"/></svg>`;
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16.5" fill="none" stroke="#F4F6F5" stroke-width="3"/><path d="M24 24 L24 9.5 A14.5 14.5 0 0 1 36.6 16.8 Z" fill="#11C7FF"/><line x1="24" y1="24" x2="38.3" y2="15.7" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><line x1="24" y1="5" x2="24" y2="10" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="24" r="3" fill="#F4F6F5"/></svg>`;
   }
 
   // ---------- pantalla: inicio ----------
@@ -541,7 +541,7 @@
     const accPill = pt.acc != null ? `<span class="pill ${pt.acc <= CFG.gps.buena ? 'ok' : 'warn'} num">±${nf(pt.acc, 1)} m</span>` : '';
     const decPill = pt.decimals != null && pt.decimals < 5 ? `<span class="pill warn">Pocos decimales</span>` : '';
     return `<div class="coord-card ok">
-      <div class="card-row"><span class="badge-icon">${icon('circle-check')}</span><div class="grow"><div class="card-title">Punto confirmado</div><div class="card-sub">${esc(m)}</div></div></div>
+      <div class="card-row"><span class="badge-icon ok">${icon('circle-check')}</span><div class="grow"><div class="card-title">Punto confirmado</div><div class="card-sub">${esc(m)}</div></div></div>
       <div class="coord-main num" style="margin-top:14px">${esc(G.toDMS(pt.lat, true))}<br>${esc(G.toDMS(pt.lon, false))}</div>
       <div class="coord-dec num">${pt.lat.toFixed(6)}, ${pt.lon.toFixed(6)}</div>
       <div class="meta-row">${accPill}${decPill}</div>
@@ -629,20 +629,20 @@
     if (acc < CFG.gps.regular) return 'yellow';
     return 'red';
   }
-  const STATE_COLOR = { green: '#5FD39A', yellow: '#F2C14E', red: '#F0766B', idle: '#A9BDB4' };
+  const STATE_COLOR = { green: '#5FD39A', yellow: '#F2C14E', red: '#F0766B', idle: '#B4CDE6' };
 
   function instrumentHTML(diagMode) {
     return `<section class="instrument" aria-live="polite">
       <div class="readout"><div class="big num" id="g-big">--<small>m</small></div>
         <div class="state idle" id="g-state">${icon('satellite', 'i-s')}<span>Listo para medir</span></div></div>
       <svg class="radar" viewBox="0 0 300 300" role="img" aria-label="Indicador de precisión del GPS">
-        <circle cx="150" cy="150" r="140" fill="#1D3D32"/>
+        <circle cx="150" cy="150" r="140" fill="#0D3A66"/>
         <circle class="ring" cx="150" cy="150" r="40"/><circle class="ring" cx="150" cy="150" r="75"/><circle class="ring" cx="150" cy="150" r="115"/>
         <line class="axis" x1="150" y1="14" x2="150" y2="286"/><line class="axis" x1="14" y1="150" x2="286" y2="150"/>
         <text class="ring-label" x="178" y="122">5 m</text><text class="ring-label" x="203" y="96">10 m</text><text class="ring-label" x="232" y="68">20 m</text>
-        <text x="150" y="32" text-anchor="middle" fill="#A9BDB4" font-size="12" font-weight="700">N</text>
-        <g class="sweep" id="g-sweep"><path d="M150 150 L150 12 A138 138 0 0 1 219 30.4 Z" fill="#5FD39A" fill-opacity=".07"/><line x1="150" y1="150" x2="150" y2="12" stroke="#5FD39A" stroke-opacity=".5" stroke-width="1.5"/></g>
-        <circle class="acc" id="g-acc" cx="150" cy="150" r="0" fill="#A9BDB4" fill-opacity=".16" stroke="#A9BDB4" stroke-width="2"/>
+        <text x="150" y="32" text-anchor="middle" fill="#B4CDE6" font-size="12" font-weight="700">N</text>
+        <g class="sweep" id="g-sweep"><path d="M150 150 L150 12 A138 138 0 0 1 219 30.4 Z" fill="#11C7FF" fill-opacity=".08"/><line x1="150" y1="150" x2="150" y2="12" stroke="#11C7FF" stroke-opacity=".5" stroke-width="1.5"/></g>
+        <circle class="acc" id="g-acc" cx="150" cy="150" r="0" fill="#B4CDE6" fill-opacity=".16" stroke="#B4CDE6" stroke-width="2"/>
         <g id="g-dots"></g>
         <circle cx="150" cy="150" r="5" fill="#F4F6F5"/><circle id="g-ok" cx="150" cy="150" r="0" fill="none" stroke="#5FD39A" stroke-width="3"/>
       </svg>
@@ -888,29 +888,29 @@
       const r = R * k * 0.6, b = res.angulo0, q = P(b, r);
       const off = P(b - 90, 16);
       const x = q[0] + (off[0] - cx), y = q[1] + (off[1] - cy) + 4;
-      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="#237D55" paint-order="stroke" stroke="#fff" stroke-width="3">Panel 0</text>`;
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="#1568B0" paint-order="stroke" stroke="#fff" stroke-width="3">Panel 0</text>`;
     };
     const mid1 = P(res.angulo0 / 2, 30), mid2 = P(res.angulo0 + res.anguloCamino / 2, 86);
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Esquema del pivote con el norte arriba">
-      <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#56655E"/></marker></defs>
-      <circle cx="${cx}" cy="${cy}" r="${(R * k).toFixed(1)}" fill="#E4F1EA" fill-opacity=".55" stroke="#B9C7C0" stroke-dasharray="4 4"/>
-      <line x1="${cx}" y1="${cy}" x2="${cx}" y2="22" stroke="#56655E" stroke-width="1.5" marker-end="url(#ar)"/>
-      <text x="${cx}" y="16" text-anchor="middle" font-size="13" font-weight="800" fill="#17221D">N</text>
-      <path d="${arc(0, res.angulo0, 46)}" fill="none" stroke="#237D55" stroke-width="2"/>
-      <path d="${arc(res.angulo0, res.angulo0 + res.anguloCamino, 68)}" fill="none" stroke="#B07C00" stroke-width="2"/>
-      <text x="${mid1[0].toFixed(1)}" y="${(mid1[1] + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="#237D55" paint-order="stroke" stroke="#fff" stroke-width="3">${nf(res.angulo0, 1)}°</text>
-      <text x="${mid2[0].toFixed(1)}" y="${(mid2[1] + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="#8A6200" paint-order="stroke" stroke="#fff" stroke-width="3">${nf(res.anguloCamino, 1)}°</text>
-      <line x1="${cx}" y1="${cy}" x2="${p0[0].toFixed(1)}" y2="${p0[1].toFixed(1)}" stroke="#237D55" stroke-width="3" stroke-dasharray="7 5"/>
-      <line x1="${cx}" y1="${cy}" x2="${pv[0].toFixed(1)}" y2="${pv[1].toFixed(1)}" stroke="#142D25" stroke-width="3"/>
-      <line x1="${cx}" y1="${cy}" x2="${pa[0].toFixed(1)}" y2="${pa[1].toFixed(1)}" stroke="#B07C00" stroke-width="3"/>
-      <circle cx="${pv[0].toFixed(1)}" cy="${pv[1].toFixed(1)}" r="6" fill="#142D25"/>
-      <circle cx="${pa[0].toFixed(1)}" cy="${pa[1].toFixed(1)}" r="6" fill="#B07C00"/>
-      <circle cx="${p0[0].toFixed(1)}" cy="${p0[1].toFixed(1)}" r="4" fill="#237D55"/>
-      <circle cx="${cx}" cy="${cy}" r="7" fill="#fff" stroke="#142D25" stroke-width="3"/>
-      ${lab(pv, 'Voladizo', '#142D25', res.rumboVoladizo)}${lab(pa, 'Calle', '#8A6200', res.rumboCalle)}${lab0()}
-      <g font-size="11.5" font-weight="600" fill="#56655E"><line x1="14" y1="${H - 12}" x2="34" y2="${H - 12}" stroke="#237D55" stroke-width="3" stroke-dasharray="6 4"/><text x="40" y="${H - 8}">Panel 0</text>
-      <line x1="112" y1="${H - 12}" x2="132" y2="${H - 12}" stroke="#142D25" stroke-width="3"/><text x="138" y="${H - 8}">Voladizo</text>
-      <line x1="210" y1="${H - 12}" x2="230" y2="${H - 12}" stroke="#B07C00" stroke-width="3"/><text x="236" y="${H - 8}">Calle</text></g>
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#526477"/></marker></defs>
+      <circle cx="${cx}" cy="${cy}" r="${(R * k).toFixed(1)}" fill="#EAF3FB" fill-opacity=".55" stroke="#B6C6D6" stroke-dasharray="4 4"/>
+      <line x1="${cx}" y1="${cy}" x2="${cx}" y2="22" stroke="#526477" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="${cx}" y="16" text-anchor="middle" font-size="13" font-weight="800" fill="#13263A">N</text>
+      <path d="${arc(0, res.angulo0, 46)}" fill="none" stroke="#1568B0" stroke-width="2"/>
+      <path d="${arc(res.angulo0, res.angulo0 + res.anguloCamino, 68)}" fill="none" stroke="#0FA3D6" stroke-width="2"/>
+      <text x="${mid1[0].toFixed(1)}" y="${(mid1[1] + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="#1568B0" paint-order="stroke" stroke="#fff" stroke-width="3">${nf(res.angulo0, 1)}°</text>
+      <text x="${mid2[0].toFixed(1)}" y="${(mid2[1] + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="#0A7EA8" paint-order="stroke" stroke="#fff" stroke-width="3">${nf(res.anguloCamino, 1)}°</text>
+      <line x1="${cx}" y1="${cy}" x2="${p0[0].toFixed(1)}" y2="${p0[1].toFixed(1)}" stroke="#1568B0" stroke-width="3" stroke-dasharray="7 5"/>
+      <line x1="${cx}" y1="${cy}" x2="${pv[0].toFixed(1)}" y2="${pv[1].toFixed(1)}" stroke="#082B4D" stroke-width="3"/>
+      <line x1="${cx}" y1="${cy}" x2="${pa[0].toFixed(1)}" y2="${pa[1].toFixed(1)}" stroke="#0FA3D6" stroke-width="3"/>
+      <circle cx="${pv[0].toFixed(1)}" cy="${pv[1].toFixed(1)}" r="6" fill="#082B4D"/>
+      <circle cx="${pa[0].toFixed(1)}" cy="${pa[1].toFixed(1)}" r="6" fill="#0FA3D6"/>
+      <circle cx="${p0[0].toFixed(1)}" cy="${p0[1].toFixed(1)}" r="4" fill="#1568B0"/>
+      <circle cx="${cx}" cy="${cy}" r="7" fill="#fff" stroke="#082B4D" stroke-width="3"/>
+      ${lab(pv, 'Voladizo', '#082B4D', res.rumboVoladizo)}${lab(pa, 'Calle', '#0A7EA8', res.rumboCalle)}${lab0()}
+      <g font-size="11.5" font-weight="600" fill="#526477"><line x1="14" y1="${H - 12}" x2="34" y2="${H - 12}" stroke="#1568B0" stroke-width="3" stroke-dasharray="6 4"/><text x="40" y="${H - 8}">Panel 0</text>
+      <line x1="112" y1="${H - 12}" x2="132" y2="${H - 12}" stroke="#082B4D" stroke-width="3"/><text x="138" y="${H - 8}">Voladizo</text>
+      <line x1="210" y1="${H - 12}" x2="230" y2="${H - 12}" stroke="#0FA3D6" stroke-width="3"/><text x="236" y="${H - 8}">Calle</text></g>
     </svg>`;
   }
 
