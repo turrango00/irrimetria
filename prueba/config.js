@@ -1,7 +1,7 @@
 /* Configuración de la app. Es el único archivo que hace falta tocar para
    conectar el servidor, sumar instaladores o cambiar umbrales. */
 self.APP_CONFIG = {
-  version: '0.4.0-prueba',
+  version: '0.4.1-prueba',
 
   // VERSIÓN DE PRUEBA: guarda en una base local aparte y marca los envíos como PRUEBA.
   modoPrueba: true,
