@@ -1,7 +1,7 @@
 /* Configuración de la app. Es el único archivo que hace falta tocar para
    conectar el servidor, sumar instaladores o cambiar umbrales. */
 self.APP_CONFIG = {
-  version: '0.3.0-beta',
+  version: '0.3.1-beta',
 
   // URL /exec de la implementación del Apps Script (ver README).
   // Vacía = la app funciona igual, pero los trabajos quedan en el celular.
@@ -11,7 +11,8 @@ self.APP_CONFIG = {
   operarios: {
     dario: 'Darío',
     andres: 'Andrés',
-    ian: 'Ian'
+    ian: 'Ian',
+    juandiego: 'Juan Diego'
   },
 
   tiposTrabajo: [

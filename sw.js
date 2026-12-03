@@ -4,7 +4,7 @@
      "Actualizar ahora" en el inicio, así nunca interrumpe un trabajo en curso.
    - No toca IndexedDB: trabajos, borradores y fotos se conservan siempre.
    Al publicar cambios, subir el número de VERSION. */
-const VERSION = 'v0.3.0-beta-1';
+const VERSION = 'v0.3.1-beta-1';
 const CACHE = 'irrisur-tel-' + VERSION;
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './icons.js', './geo.js', './db.js', './app.js',
