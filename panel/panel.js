@@ -60,9 +60,12 @@
       return { ok: false, red: true, error: e.name === 'AbortError' ? 'El servidor tardó demasiado en responder.' : 'No se pudo conectar con el servidor. Revisá la conexión.' };
     } finally { clearTimeout(t); }
   }
-  function sessionExpired(msg) {
+  // Si la sesión vence, se vuelve a entrar solo con el nombre que ya eligió.
+  async function sessionExpired() {
     P.token = null; localStorage.removeItem('panel_sesion');
-    renderLogin(msg || 'La sesión venció. Ingresá tu PIN de nuevo.');
+    const n = localStorage.getItem('panel_nombre');
+    if (n && (await entrar(n)).ok) return load();
+    renderLogin();
   }
 
   // ---------- datos ----------
@@ -157,25 +160,32 @@
   function setFilters(obj) { P.filters = Object.assign({ q: '', periodo: '', cliente: '', instalador: '', dispositivo: '', estado: '' }, obj); P.page = 0; }
 
   // ---------- render ----------
-  function renderLogin(msg, err) {
-    root.innerHTML = `<main class="login"><form class="box" id="login-f">
+  async function entrar(nombre) {
+    const r = await api({ action: 'panel_login', nombre });
+    if (!r.ok) return r;
+    P.token = r.token; P.user = r.nombre;
+    localStorage.setItem('panel_nombre', r.nombre);
+    localStorage.setItem('panel_sesion', JSON.stringify({ token: r.token, nombre: r.nombre, exp: Date.now() + (r.venceEnSeg || 21600) * 1000 - 60000 }));
+    return r;
+  }
+  async function renderLogin(msg, err) {
+    root.innerHTML = `<main class="login"><div class="box">
       <div class="brand"><span style="color:#082B4D">${MARK}</span>Irrimetría Panel</div>
-      <h1>Ingresá al panel</h1><p>Gestión de los trabajos de telemetría de Irrisur.</p>
-      <label for="pin">PIN de acceso</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
-      <button class="btn pri" type="submit">Ingresar</button>
+      <h1>¿Quién sos?</h1><p>Elegí tu nombre para entrar al panel de telemetría.</p>
+      <div class="who" id="who"><div class="skel" style="height:52px"></div><div class="skel" style="height:52px"></div></div>
       ${err ? `<div class="err" role="alert">${ic('circle-alert', 16)}${esc(err)}</div>` : ''}${msg ? `<div class="info">${esc(msg)}</div>` : ''}
-      ${!CFG.appsScriptUrl ? `<div class="err">${ic('circle-alert', 16)}Falta configurar el servidor.</div>` : ''}
-    </form></main>`;
-    $('#pin').focus();
-    $('#login-f').addEventListener('submit', async e => {
-      e.preventDefault();
-      const b = $('#login-f .btn'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>Verificando…';
-      const r = await api({ action: 'panel_login', pin: $('#pin').value });
-      if (!r.ok) return renderLogin('', r.error || 'No se pudo ingresar.');
-      P.token = r.token; P.user = r.nombre;
-      localStorage.setItem('panel_sesion', JSON.stringify({ token: r.token, nombre: r.nombre, exp: Date.now() + (r.venceEnSeg || 21600) * 1000 - 60000 }));
+    </div></main>`;
+    const r = await api({ action: 'panel_nombres' });
+    const who = $('#who'); if (!who) return;
+    if (!r.ok) { who.innerHTML = `<div class="err" role="alert">${ic('circle-alert', 16)}${esc(r.error || 'No se pudo conectar con el servidor.')}</div><button class="btn sec" data-login-retry>Reintentar</button>`; $('[data-login-retry]').onclick = () => renderLogin(); return; }
+    who.innerHTML = r.nombres.map(n => `<button class="who-b" data-n="${esc(n)}"><span class="av">${esc(n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span>${esc(n)}${ic('chevron-right')}</button>`).join('');
+    $$('.who-b').forEach(b => b.addEventListener('click', async () => {
+      $$('.who-b').forEach(x => { x.disabled = true; });
+      b.lastElementChild.outerHTML = '<span class="spinner dark"></span>';
+      const res = await entrar(b.dataset.n);
+      if (!res.ok) return renderLogin('', res.error || 'No se pudo ingresar.');
       P.view = 'res'; renderShell(); load();
-    });
+    }));
   }
 
   function shellHTML(title, body, extraTop = '') {
@@ -189,7 +199,7 @@
         <button class="nav${P.view !== 'res' ? ' on' : ''}" data-a="nav" data-v="tra" title="Trabajos realizados">${ic('list-checks')}<span class="lbl">Trabajos realizados</span>${pend ? `<span class="cnt num" aria-label="${pend} pendientes de alta">${pend}</span>` : ''}</button>
         <div class="grow"></div>
         <button class="side-btn" data-a="collapse" title="${P.collapsed ? 'Expandir menú' : 'Contraer menú'}">${ic(P.collapsed ? 'panel-left-open' : 'panel-left-close')}<span class="lbl">Contraer menú</span></button>
-        <button class="side-btn" data-a="logout" title="Salir">${ic('log-out')}<span class="lbl">Salir</span></button>
+        <button class="side-btn" data-a="logout" title="Cambiar de usuario">${ic('log-out')}<span class="lbl">Cambiar de usuario</span></button>
         <div class="user"><span class="av">${esc(ini)}</span><div class="user-t">${esc(P.user || '')}<small>Irrisur, telemetría</small></div></div>
       </nav>
       <main class="main">
@@ -512,7 +522,7 @@
     const a = t.dataset.a;
     if (a === 'nav') { closeDrawer(); P.view = t.dataset.v; if (P.view === 'tra') P.saved = null; renderShell(); if (P.view === 'tra') { const s = $('#scroll'); s && (s.scrollTop = 0); } }
     else if (a === 'collapse') { P.collapsed = !P.collapsed; localStorage.setItem('panel_collapsed', P.collapsed ? '1' : '0'); $('.app').classList.toggle('collapsed', P.collapsed); }
-    else if (a === 'logout') { localStorage.removeItem('panel_sesion'); P.token = null; closeDrawer(); renderLogin(); }
+    else if (a === 'logout') { localStorage.removeItem('panel_sesion'); localStorage.removeItem('panel_nombre'); P.token = null; closeDrawer(); renderLogin(); }
     else if (a === 'reload') { saveScroll(); await load(true); }
     else if (a === 'kpi') { setFilters(JSON.parse(t.dataset.f)); P.view = 'tra'; P.saved = null; renderShell(); }
     else if (a === 'bar') { setFilters({ [t.dataset.k]: t.dataset.v }); P.view = 'tra'; P.saved = null; renderShell(); }
@@ -559,6 +569,8 @@
 
   // ---------- arranque ----------
   if (!GAS && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-  if (P.token) { renderShell(); load(); } else renderLogin();
+  if (P.token) { renderShell(); load(); }
+  else if (localStorage.getItem('panel_nombre')) sessionExpired();
+  else renderLogin();
   self.__panel = P;
 })();
