@@ -39,7 +39,18 @@
   }
 
   // ---------- servidor ----------
+  // Dentro del Apps Script (HtmlService) se habla directo con el servidor; en GitHub, por fetch.
+  const GAS = !!(self.google && google.script && google.script.run);
+  function apiGas(body, ms) {
+    return new Promise(res => {
+      const t = setTimeout(() => res({ ok: false, error: 'El servidor tardó demasiado en responder.' }), ms);
+      google.script.run.withSuccessHandler(r => { clearTimeout(t); res(r || { ok: false, error: 'El servidor respondió algo inesperado.' }); })
+        .withFailureHandler(() => { clearTimeout(t); res({ ok: false, red: true, error: 'No se pudo conectar con el servidor. Revisá la conexión.' }); })
+        .panelApi(body);
+    });
+  }
   async function api(body, ms = 30000) {
+    if (GAS) return apiGas(body, ms);
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
     try {
       const r = await fetch(CFG.appsScriptUrl, { method: 'POST', redirect: 'follow', signal: ctl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
@@ -547,7 +558,7 @@
   setInterval(() => { if (P.token && P.view !== 'full') { const s = $('.sync'); if (s && P.generado && !P.loading) { const m = Math.round((Date.now() - P.generado) / 60000); s.innerHTML = `${ic('cloud-check', 16)}Actualizado ${m < 1 ? 'recién' : `hace ${m} min`}`; } } }, 30000);
 
   // ---------- arranque ----------
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  if (!GAS && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
   if (P.token) { renderShell(); load(); } else renderLogin();
   self.__panel = P;
 })();
