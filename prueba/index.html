@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D4D87">
+  <meta name="color-scheme" content="light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PRUEBA">
+  <meta name="format-detection" content="telephone=no">
+  <title>Irrimetría PRUEBA</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="splash" aria-hidden="true">
+    <svg class="mark" viewBox="0 0 48 48"><circle cx="24" cy="24" r="16.5" fill="none" stroke="#F4F6F5" stroke-width="3"/><path d="M24 24 L24 9.5 A14.5 14.5 0 0 1 36.6 16.8 Z" fill="#11C7FF"/><line x1="24" y1="24" x2="38.3" y2="15.7" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><line x1="24" y1="5" x2="24" y2="10" stroke="#F4F6F5" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="24" r="3" fill="#F4F6F5"/></svg>
+    <div class="name">Irrisur <span>Telemetría</span></div>
+    <div style="background:#11C7FF;color:#082B4D;font-weight:800;font-size:13px;padding:4px 10px;border-radius:999px">VERSIÓN DE PRUEBA</div>
+  </div>
+  <div id="rescue" style="display:none;position:fixed;inset:0;z-index:200;background:#0D4D87;color:#FFFFFF;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px;text-align:center;font-family:system-ui,sans-serif">
+    <div style="font-size:20px;font-weight:700">La app no pudo abrir</div>
+    <div style="color:#B4CDE6;max-width:300px">Tocá Reparar para descargar la versión nueva. Tus trabajos guardados no se borran.</div>
+    <button id="rescue-btn" style="min-height:56px;padding:0 28px;border:0;border-radius:14px;background:#1568B0;color:#fff;font-size:17px;font-weight:700">Reparar</button>
+  </div>
+  <div id="app"></div>
+  <div id="toast" aria-live="polite"></div>
+  <noscript>Esta app necesita JavaScript activado.</noscript>
+  <script>
+    /* Modo rescate: si la app no termina de abrir, ofrece borrar la caché de archivos
+       (no los trabajos, que están en IndexedDB) y volver a descargar todo. */
+    (function () {
+      function show() { var r = document.getElementById('rescue'); if (r && document.getElementById('splash')) r.style.display = 'flex'; }
+      var t = setTimeout(show, 8000);
+      window.addEventListener('error', function () { setTimeout(show, 300); });
+      window.addEventListener('unhandledrejection', function () { setTimeout(show, 300); });
+      window.__booted = function () { clearTimeout(t); };
+      document.getElementById('rescue-btn').onclick = function () {
+        var jobs = [];
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        Promise.all(jobs).catch(function () {}).then(function () { location.replace('index.html?r=' + Date.now()); });
+      };
+    })();
+  </script>
+  <script src="config.js"></script>
+  <script src="icons.js"></script>
+  <script src="geo.js"></script>
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
