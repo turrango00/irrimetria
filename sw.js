@@ -4,8 +4,9 @@
      "Actualizar ahora" en el inicio, así nunca interrumpe un trabajo en curso.
    - No toca IndexedDB: trabajos, borradores y fotos se conservan siempre.
    Al publicar cambios, subir el número de VERSION. */
-const VERSION = 'v0.3.1-beta-1';
-const CACHE = 'irrisur-tel-' + VERSION;
+const VERSION = '0.4.1-1';
+const PREFIX = 'irrisur-tel-v'; // la versión de prueba usa 'irrisur-tel-prueba-'
+const CACHE = PREFIX + VERSION;
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './icons.js', './geo.js', './db.js', './app.js',
   './manifest.webmanifest', './fonts/manrope.woff2',
@@ -20,7 +21,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('irrisur-tel-') && k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -32,8 +33,9 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // Apps Script y demás: siempre a la red
+  if (/\/(prueba|panel)\//.test(url.pathname)) return; // la versión de prueba tiene su propio SW
   e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
+    caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true })).then(hit => hit || fetch(req).then(res => {
       if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))

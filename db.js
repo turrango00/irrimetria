@@ -2,7 +2,7 @@
    Stores: drafts (borradores), jobs (trabajos guardados), photos (fotos como Blob), meta (clave/valor).
    Las actualizaciones de la app nunca borran estos datos: el esquema solo se amplía. */
 (function () {
-  const DB_NAME = 'irrisur-telemetria';
+  const DB_NAME = (self.APP_CONFIG && self.APP_CONFIG.dbName) || 'irrisur-telemetria';
   const DB_VERSION = 1;
   let dbp = null;
 
