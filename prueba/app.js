@@ -187,20 +187,21 @@
   }
 
   async function jobPayload(job) {
-    const ids = [job.serialFoto, job.tableroFoto, ...PUNTOS.map(p => job.puntos[p.key] && job.puntos[p.key].fotoId)].filter(Boolean);
+    const ya = job.edicion ? (job.fotosEnviadas || []) : [];
+    const ids = photoIds(job).filter(id => !ya.includes(id));
     const fotos = {};
     for (const id of ids) {
       const ph = await DB.get('photos', id);
       if (ph) fotos[id] = { mime: ph.mime || 'image/jpeg', data: await blobToB64(ph.blob) };
     }
     const clean = JSON.parse(JSON.stringify(job));
-    delete clean.status; delete clean.lastError;
+    delete clean.status; delete clean.lastError; delete clean.fotosEnviadas; delete clean.alta;
     return { action: 'guardar', job: clean, fotos };
   }
 
   async function syncAll() {
     if (S.syncing || !S.online || !serverOk()) return;
-    const pend = S.jobs.filter(j => j.status !== 'enviado');
+    const pend = S.jobs.filter(isPend);
     if (!pend.length) return;
     S.syncing = true; refreshLive();
     for (const job of pend) {
@@ -208,6 +209,9 @@
         const res = await api(await jobPayload(job), 60000);
         if (res && res.ok && res.id === job.id) {
           job.status = 'enviado'; job.sentAt = Date.now(); job.fila = res.fila || null; job.lastError = '';
+          job.fotosEnviadas = Array.from(new Set([...(job.fotosEnviadas || []), ...photoIds(job)]));
+        } else if (res && res.bloqueado) {
+          job.status = 'bloqueado'; job.alta = true; job.lastError = res.error || 'Ya está dado de alta en AgSense365.';
           if (res.serial && !job.serial) job.serial = res.serial;
         } else {
           job.lastError = (res && res.error) || 'El servidor no confirmó el envío.';
@@ -218,6 +222,24 @@
       await DB.put('jobs', job);
     }
     S.syncing = false; refreshLive();
+  }
+  // Trae del Sheet qué trabajos ya dio de alta Juan (quedan bloqueados para editar).
+  async function syncEstados(ids) {
+    if (!S.online || !serverOk()) return false;
+    const mine = ids || S.jobs.filter(j => j.status === 'enviado' || j.status === 'bloqueado').map(j => j.id);
+    if (!mine.length) return true;
+    try {
+      const r = await api({ action: 'estados', ids: mine }, 20000);
+      if (!r || !r.ok || !r.estados) return false;
+      let cambio = false;
+      for (const j of S.jobs) {
+        if (!(j.id in r.estados)) continue;
+        const alta = r.estados[j.id] === 'alta';
+        if (!!j.alta !== alta) { j.alta = alta; cambio = true; await DB.put('jobs', j); }
+      }
+      if (cambio && (S.screen === 'home' || S.screen === 'jobs' || S.screen === 'job')) render('none');
+      return true;
+    } catch (e) { return false; }
   }
 
   async function readPhoto(tipo, blob) {
@@ -319,15 +341,19 @@
   }
 
   // ---------- pantalla: inicio ----------
+  const isPend = j => j.status !== 'enviado' && j.status !== 'bloqueado';
+  const photoIds = j => [j.serialFoto, j.tableroFoto, ...['centro', 'calle', 'voladizo'].map(k => j.puntos && j.puntos[k] && j.puntos[k].fotoId)].filter(Boolean);
   function statusChip(job) {
     if (!job) return '';
-    if (job.status === 'enviado') return `<span class="status sent">${icon('circle-check', 'i-s')}Enviado</span>`;
+    if (job.alta) return `<span class="status sent">${icon('lock', 'i-s')}Dado de alta</span>`;
+    if (job.status === 'bloqueado') return `<span class="status err">${icon('lock', 'i-s')}Cambios no aplicados</span>`;
+    if (job.status === 'enviado') return `<span class="status sent">${icon('circle-check', 'i-s')}${job.edicion ? 'Editado y enviado' : 'Enviado'}</span>`;
     if (job.lastError && S.online) return `<span class="status err">${icon('circle-alert', 'i-s')}No se envió</span>`;
     return `<span class="status local">${icon('smartphone', 'i-s')}Pendiente de envío</span>`;
   }
   function viewHome() {
     const d = S.draft;
-    const pend = S.jobs.filter(j => j.status !== 'enviado');
+    const pend = S.jobs.filter(isPend);
     const recent = S.jobs.slice().sort((a, b) => b.savedAt - a.savedAt).slice(0, 8);
     const name = S.operario ? S.operario.name : '';
     let blocks = '';
@@ -335,7 +361,7 @@
       blocks += `<div class="banner info">${icon('refresh-cw')}<div><b>Hay una versión nueva de la app</b>Tus trabajos y borradores se conservan.<br><button class="btn btn-secondary" data-act="update">Actualizar ahora</button></div></div>`;
     }
     if (d) {
-      blocks += `<button class="card card-row tap" data-act="continue"><span class="badge-icon">${icon('play')}</span><span class="grow"><span class="card-title">Continuar trabajo</span><span class="card-sub" style="display:block">${esc([d.pivote, d.campo].filter(Boolean).join(', ') || 'Sin datos todavía')}. Paso ${dispStep(d)} de ${STEPS.length}</span></span>${icon('chevron-right')}</button>`;
+      blocks += `<button class="card card-row tap" data-act="continue"><span class="badge-icon">${icon('play')}</span><span class="grow"><span class="card-title">${d.jobId ? 'Continuar edición' : 'Continuar trabajo'}</span><span class="card-sub" style="display:block">${esc([d.pivote, d.campo].filter(Boolean).join(', ') || 'Sin datos todavía')}. Paso ${dispStep(d)} de ${STEPS.length}</span></span>${icon('chevron-right')}</button>`;
     }
     if (pend.length) {
       const one = pend.length === 1;
@@ -403,7 +429,7 @@
     if (d.step === 3) [body, bottom] = step3(d);
     if (d.step === 4) [body, bottom] = step4(d);
     if (d.step === 5) [body, bottom] = step5(d);
-    return `${appbar('Nuevo trabajo', true)}<main class="content">${body}</main><footer class="bottom" id="bottom">${bottom}</footer>`;
+    return `${appbar(S.draft && S.draft.jobId ? 'Editar trabajo' : 'Nuevo trabajo', true)}<main class="content">${body}</main><footer class="bottom" id="bottom">${bottom}</footer>`;
   }
   const nextBtn = (label = 'Siguiente', act = 'next') => `<button class="btn btn-primary" data-act="${act}">${esc(label)}${icon('chevron-right')}</button>`;
 
@@ -922,7 +948,8 @@
     const res = computeResult(d);
     if (!res) return [`<div class="banner error">${icon('circle-alert')}<div>${isFC(d) ? 'Falta el centro o la calle.' : 'Faltan coordenadas o el ángulo del panel.'}</div></div>`, `<button class="btn btn-secondary" data-act="edit-step" data-step="4">Volver a coordenadas</button>`];
     return [`<div><h2 class="title">Resultado</h2><p class="lead">${isFC(d) ? 'Calculado con el centro y la calle.' : d.sinCalle === true ? 'Calculado con el centro, el voladizo y el ángulo del panel.' : 'Calculado con las tres coordenadas y el ángulo del panel.'}</p></div>${resultBlock(d, res)}<h2 class="section-h" style="margin-bottom:0">Revisá los datos</h2>${reviewBlock(d, true)}`,
-      `<button class="btn btn-primary" data-act="save-job">${icon('save')}Guardar trabajo</button>`];
+      d.jobId ? `<div style="display:grid;gap:10px"><button class="btn btn-primary btn-block" data-act="save-job">${icon('send')}Guardar y enviar cambios</button><button class="btn btn-ghost btn-block" data-act="discard-edit">Descartar cambios</button></div>`
+        : `<button class="btn btn-primary" data-act="save-job">${icon('save')}Guardar trabajo</button>`];
   }
 
   function mountResult(d) {
@@ -1016,13 +1043,21 @@
     const d = S.draft;
     const res = computeResult(d);
     if (!res) return;
-    const job = Object.assign({}, d, { resultado: res, status: 'guardado', savedAt: Date.now(), appVersion: CFG.version, lastError: '' });
-    if (CFG.modoPrueba) { job.prueba = true; job.operario = Object.assign({}, job.operario, { name: '[PRUEBA] ' + ((job.operario && job.operario.name) || '') }); }
+    let job = Object.assign({}, d, { resultado: res, status: 'guardado', savedAt: Date.now(), appVersion: CFG.version, lastError: '' });
+    const prev = d.jobId ? S.jobs.find(j => j.id === d.jobId) : null;
+    if (prev) {
+      // Edición: mismo ID; el servidor actualiza la fila (si Juan no lo dio de alta todavía).
+      job = Object.assign(job, { id: prev.id, createdAt: prev.createdAt, edicion: (prev.edicion || 0) + 1, editadoAt: Date.now(),
+        fotosEnviadas: prev.fotosEnviadas || photoIds(prev), sentAt: prev.sentAt, alta: false });
+      delete job.jobId;
+    }
+    if (CFG.modoPrueba) { job.prueba = true; const nm = (job.operario && job.operario.name) || ''; job.operario = Object.assign({}, job.operario, { name: nm.startsWith('[PRUEBA] ') ? nm : '[PRUEBA] ' + nm }); }
     delete job.step; delete job.sub;
     await DB.put('jobs', job);
     await DB.del('drafts', d.id);
     await DB.meta.set('activeDraft', null);
-    S.jobs.push(job); S.draft = null; S.lastSuccessId = job.id; S.manual = {}; S.coordMode = {}; S.meter = null;
+    if (prev) S.jobs[S.jobs.indexOf(prev)] = job; else S.jobs.push(job);
+    S.draft = null; S.lastSuccessId = job.id; S.manual = {}; S.coordMode = {}; S.meter = null;
     vibrate(60);
     setScreen('success');
     syncAll();
@@ -1041,7 +1076,7 @@
     const job = S.jobs.find(j => j.id === S.lastSuccessId);
     return `<header class="appbar"><div class="appbar-row"><span style="width:8px"></span><h1>Trabajo guardado</h1>${connChip()}</div></header>
       <main class="content">
-        <div class="done-hero"><div class="circle">${icon('check')}</div><h2 class="title">Trabajo guardado en el celular</h2><p class="lead">${esc(job ? [job.pivote, job.campo].join(', ') : '')}</p></div>
+        <div class="done-hero"><div class="circle">${icon('check')}</div><h2 class="title">${job && job.edicion ? 'Cambios guardados en el celular' : 'Trabajo guardado en el celular'}</h2><p class="lead">${esc(job ? [job.pivote, job.campo].join(', ') : '')}</p></div>
         ${sendState(job)}
         ${job ? `<div class="results">
           ${job.resultado.angulo0 != null ? `<div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(job.resultado.angulo0)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.angulo0.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div>` : ''}
@@ -1054,7 +1089,9 @@
     if (!job) return '';
     return `${appbar(job.pivote || 'Trabajo', false)}<main class="content">
       <div><h2 class="title">${esc(job.pivote)}</h2><p class="lead">${esc([job.campo, job.cliente].join(', '))}. ${esc(fmtDate(job.savedAt))}</p></div>
-      ${job.status === 'enviado' ? `<div class="banner ok">${icon('circle-check')}<div><b>Enviado</b>El servidor confirmó que lo recibió.</div></div>` : sendState(job)}
+      ${job.alta ? `<div class="banner ok">${icon('lock')}<div><b>Dado de alta en AgSense365</b>Juan ya lo cargó, así que no se puede editar. Si hay que corregir algo, avisale a Juan.</div></div>`
+        : job.status === 'enviado' ? `<div class="banner ok">${icon('circle-check')}<div><b>${job.edicion ? 'Cambios enviados' : 'Enviado'}</b>El servidor confirmó que lo recibió.</div></div>` : sendState(job)}
+      ${!job.alta ? `<button class="btn btn-secondary btn-block" data-act="edit-job" data-id="${esc(job.id)}">${icon('pencil')}Editar trabajo</button>` : ''}
       ${resultBlock(job, job.resultado, true)}${reviewBlock(job, false)}</main>`;
   }
 
@@ -1186,11 +1223,32 @@
         if (S.draft) await DB.del('drafts', S.draft.id);
         S.draft = newDraft(); S.manual = {}; S.coordMode = {}; S.meter = null; saveDraft(true); setScreen('wizard'); break;
       case 'continue': setScreen('wizard'); break;
+      case 'edit-job': {
+        const job = S.jobs.find(j => j.id === t.dataset.id); if (!job) break;
+        if (S.draft) {
+          if (S.draft.jobId === job.id) { setScreen('wizard'); break; }
+          if (!(await confirmSheet('Tenés un trabajo sin terminar', `${esc([S.draft.pivote, S.draft.campo].filter(Boolean).join(', ') || 'Sin datos todavía')}. Si editás este, se descarta.`, 'Descartar y editar', 'Cancelar'))) break;
+          await DB.del('drafts', S.draft.id);
+        }
+        if (S.online && serverOk() && job.status === 'enviado') {
+          t.disabled = true; await syncEstados([job.id]); t.disabled = false;
+          if (job.alta) { render('none'); return toast('Juan ya lo dio de alta: no se puede editar', 'lock'); }
+        }
+        const dr = JSON.parse(JSON.stringify(job));
+        ['resultado', 'status', 'savedAt', 'sentAt', 'fila', 'lastError', 'fotosEnviadas', 'alta', 'appVersion'].forEach(k => delete dr[k]);
+        Object.assign(dr, { id: uid(), jobId: job.id, step: 5, sub: 0, devDet: true, updatedAt: Date.now() });
+        S.draft = dr; S.manual = {}; S.coordMode = {}; S.meter = null; saveDraft(true); setScreen('wizard'); break;
+      }
+      case 'discard-edit': {
+        if (!(await confirmSheet('¿Descartar los cambios?', 'El trabajo queda como estaba.', 'Descartar cambios', 'Seguir editando'))) break;
+        const jid = S.draft.jobId; await DB.del('drafts', S.draft.id); await DB.meta.set('activeDraft', null); S.draft = null;
+        S.jobView = jid; S.jobFrom = 'home'; setScreen('job', 'back'); break;
+      }
       case 'sync': syncAll(); break;
       case 'update': applyUpdate(); break;
       case 'diag': setScreen('diag'); break;
       case 'open-job': S.jobFrom = S.screen; S.jobView = t.dataset.id; setScreen('job'); break;
-      case 'all-jobs': S.jobsQ = ''; setScreen('jobs'); break;
+      case 'all-jobs': S.jobsQ = ''; setScreen('jobs'); syncEstados(); break;
       case 'pick-op': localStorage.setItem('operario', JSON.stringify({ key: t.dataset.key, name: t.dataset.name })); S.operario = { key: t.dataset.key, name: t.dataset.name }; setScreen('home'); break;
       case 'save-op': {
         const v = ($('#op-name') || {}).value || '';
@@ -1306,7 +1364,8 @@
     const sp = $('#splash'); sp.classList.add('out'); setTimeout(() => sp.remove(), 300);
     setupSW();
     await loadConfig();
-    syncAll();
+    await syncAll();
+    syncEstados();
   }
   boot();
   self.__app = { S, computeResult, render }; // para pruebas
