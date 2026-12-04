@@ -143,7 +143,7 @@
       dispositivo: '', dispositivoOtro: '',
       serial: '', serialFoto: null, serialFuente: '',
       tablero: '', tableroFoto: null, tableroFuente: '', nroPanel: '',
-      configuracion: '', tensionPanel: '', presionPanel: '', presionManometro: '', caudal: '', lamina: '', horasVuelta: '',
+      configuracion: '', tensionPanel: '', presionPanel: '', presionManometro: '', presionPanelUnidad: 'bar', presionManometroUnidad: 'bar', caudal: '', lamina: '', horasVuelta: '',
       puntos: { centro: null, calle: null, voladizo: null },
       anguloPanel: '', pivoteDetenido: false, sinCalle: null
     };
@@ -453,6 +453,8 @@
   }
 
   // Paso 3
+  const PRES_UNIDADES = ['bar', 'PSI', 'kPa', 'kgf/cm²'];
+  const presTxt = (v, u) => v === '' || v == null ? '' : `${v} ${u || 'bar'}`;
   const devInfo = id => CFG.dispositivos.find(x => x.id === id);
   const allTableros = () => Array.from(new Set([...(CFG.tableros || []), ...(S.config.tableros || [])]));
   function photoBlock(kind, d) {
@@ -505,10 +507,14 @@
   function equipoCard(d) {
     const num = (key, label, unit, ph) => `<div class="field" data-wrap="${key}"><label class="label" for="f-${key}">${label}</label>
       <div class="input-wrap"><input class="input num" id="f-${key}" data-field="${key}" inputmode="decimal" value="${esc(d[key])}" placeholder="${ph}" autocomplete="off" style="padding-right:70px"><span class="suffix">${unit}</span></div></div>`;
+    // Presión: el instalador elige la unidad en la que lee el registro.
+    const pres = (key, label) => { const u = d[key + 'Unidad'] || 'bar'; return `<div class="field" data-wrap="${key}"><label class="label" for="f-${key}">${label}</label>
+      <div class="input-wrap"><input class="input num" id="f-${key}" data-field="${key}" inputmode="decimal" value="${esc(d[key])}" placeholder="Ej.: 2,5" autocomplete="off" style="padding-right:118px">
+        <select class="unit-sel" data-field="${key}Unidad" aria-label="Unidad de ${label.toLowerCase()}">${PRES_UNIDADES.map(x => `<option value="${x}" ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>`; };
     return `<div class="card"><div class="card-title" style="margin-bottom:4px">Datos del equipo</div><p class="hint" style="margin:0 0 14px">Opcionales. Cargá los que tengas a mano.</p>
       <div class="field" data-wrap="configuracion"><label class="label" for="f-configuracion">Configuración del equipo</label><input class="input" id="f-configuracion" data-field="configuracion" value="${esc(d.configuracion)}" placeholder="Ej.: 10 tramos 8000 x 54 m, voladizo 25 m" autocomplete="off"></div>
       ${num('caudal', 'Caudal de cartilla', 'm³/h', 'Ej.: 150,1')}${num('lamina', 'Lámina mínima', 'mm', 'Ej.: 1,6')}${num('horasVuelta', 'Horas en dar la vuelta al 100%', 'h', 'Ej.: 11,5')}
-      ${num('tensionPanel', 'Tensión de panel', 'V', 'Ej.: 480')}${num('presionPanel', 'Presión de panel', 'bar', 'Ej.: 0')}${num('presionManometro', 'Presión de manómetro', 'bar', 'Ej.: 0')}</div>`;
+      ${num('tensionPanel', 'Tensión de panel', 'V', 'Ej.: 480')}${pres('presionPanel', 'Presión de panel')}${pres('presionManometro', 'Presión de manómetro')}</div>`;
   }
   function tableroSug(d) {
     const q = norm(d.tablero), list = allTableros();
@@ -907,7 +913,7 @@
     return [
       sec('Ubicación', 1, [['Cliente', d.cliente], ['Campo', d.campo], ['Pivote', d.pivote], ['Nº de equipo', d.equipo], ['Instaladores', [d.operario && d.operario.name, d.acompanante].filter(Boolean).join(' y ')], ['Fecha', fmtDate(d.createdAt)]]),
       sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de tablero', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
-      sec('Datos del equipo', 3, [['Configuración', d.configuracion], ['Caudal de cartilla', d.caudal && d.caudal + ' m³/h'], ['Lámina mínima', d.lamina && d.lamina + ' mm'], ['Horas vuelta al 100%', d.horasVuelta && d.horasVuelta + ' h'], ['Tensión de panel', d.tensionPanel && d.tensionPanel + ' V'], ['Presión de panel', d.presionPanel && d.presionPanel + ' bar'], ['Presión de manómetro', d.presionManometro && d.presionManometro + ' bar']]),
+      sec('Datos del equipo', 3, [['Configuración', d.configuracion], ['Caudal de cartilla', d.caudal && d.caudal + ' m³/h'], ['Lámina mínima', d.lamina && d.lamina + ' mm'], ['Horas vuelta al 100%', d.horasVuelta && d.horasVuelta + ' h'], ['Tensión de panel', d.tensionPanel && d.tensionPanel + ' V'], ['Presión de panel', presTxt(d.presionPanel, d.presionPanelUnidad)], ['Presión de manómetro', presTxt(d.presionManometro, d.presionManometroUnidad)]]),
       sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', d.sinCalle === true ? 'Sin calle de acceso' : ptxt(d.puntos.calle)], ['Voladizo', isFC(d) && !d.puntos.voladizo ? 'No hace falta (FC)' : ptxt(d.puntos.voladizo)], ...(isFC(d) ? [] : [['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])])
     ].join('');
   }
@@ -1279,6 +1285,7 @@
     const t = e.target;
     if (t.dataset.photoInput && t.files && t.files[0]) onPhoto(t.dataset.photoInput, t.files[0]);
     if (t.dataset.gpsphoto && t.files && t.files[0]) onGpsPhoto(t.dataset.gpsphoto, t.files[0]);
+    if (t.matches('select[data-field]') && S.draft) { S.draft[t.dataset.field] = t.value; saveDraft(); }
   });
   // Al aparecer el teclado, mantener visible el campo activo
   appEl.addEventListener('focusin', e => { if (e.target.matches('input')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300); });
