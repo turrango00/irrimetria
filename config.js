@@ -1,7 +1,7 @@
 /* Configuración de la app. Es el único archivo que hace falta tocar para
    conectar el servidor, sumar instaladores o cambiar umbrales. */
 self.APP_CONFIG = {
-  version: '0.4.4',
+  version: '0.4.5',
 
   // URL /exec de la implementación del Apps Script (ver README).
   // Vacía = la app funciona igual, pero los trabajos quedan en el celular.
