@@ -123,6 +123,7 @@
       if (d.step > 1) { d.step--; saveDraft(); return render('back'); }
       return setScreen('home', 'back');
     }
+    if (S.screen === 'job' && S.jobFrom === 'jobs') return setScreen('jobs', 'back');
     setScreen('home', 'back');
   }
 
@@ -264,6 +265,7 @@
     else if (S.screen === 'wizard') html = viewWizard();
     else if (S.screen === 'success') html = viewSuccess();
     else if (S.screen === 'job') html = viewJob();
+    else if (S.screen === 'jobs') html = viewJobs();
     else if (S.screen === 'diag') html = viewDiag();
     const prev = $('.content') || $('.home-scroll');
     const keep = dir === 'none' && prev ? prev.scrollTop : 0;
@@ -276,6 +278,7 @@
     if (S.screen === 'home') render('none');
     if (S.screen === 'success') { const el = $('[data-live="sendstate"]'); if (el) el.outerHTML = sendState(S.jobs.find(j => j.id === S.lastSuccessId)); }
     if (S.screen === 'job') render('none');
+    if (S.screen === 'jobs') { const l = $('#jobs-list'); if (l) l.innerHTML = jobsListHTML(); }
   }
 
   function afterRender() {
@@ -344,13 +347,36 @@
         <button class="cta-new" data-act="new"><span class="plus">${icon('plus', 'i-l')}</span><span>Nuevo trabajo<small>Instalación, activación o configuración</small></span></button>
         <div style="display:grid;gap:12px;margin-top:16px">${blocks}</div>
         <h2 class="section-h">Mis trabajos</h2>
-        <div class="list">${recent.length ? recent.map(j => `
+        <div class="list">${recent.length ? recent.map(jobItem).join('') : `<div class="empty">Todavía no cargaste trabajos. Tocá Nuevo trabajo para empezar.</div>`}</div>
+        ${S.jobs.length > recent.length ? `<button class="btn btn-secondary btn-block" style="margin-top:12px" data-act="all-jobs">${icon('list')}Ver todos mis trabajos (${S.jobs.length})</button>` : ''}
+        <div class="home-foot"><button class="btn-ghost btn" data-act="diag">${icon('activity', 'i-s')}Diagnóstico GPS</button><span class="num">v${esc(CFG.version)}</span></div>
+      </div></div>`;
+  }
+
+  function jobItem(j) {
+    return `
           <button class="list-item tap" data-act="open-job" data-id="${esc(j.id)}">
             <span class="grow" style="flex:1;min-width:0"><span class="card-title" style="display:block">${esc(j.pivote || 'Sin pivote')}</span><span class="card-sub" style="display:block">${esc([j.campo, j.cliente].filter(Boolean).join(', '))}</span>
             <span style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">${statusChip(j)}<span class="card-sub num">${esc(fmtDate(j.savedAt))}</span></span></span>
-            ${icon('chevron-right')}</button>`).join('') : `<div class="empty">Todavía no cargaste trabajos. Tocá Nuevo trabajo para empezar.</div>`}</div>
-        <div class="home-foot"><button class="btn-ghost btn" data-act="diag">${icon('activity', 'i-s')}Diagnóstico GPS</button><span class="num">v${esc(CFG.version)}</span></div>
-      </div></div>`;
+            ${icon('chevron-right')}</button>`;
+  }
+
+  // ---------- pantalla: todos mis trabajos ----------
+  function jobsFiltered() {
+    const q = norm(S.jobsQ || '');
+    return S.jobs.slice().sort((a, b) => b.savedAt - a.savedAt)
+      .filter(j => !q || norm([j.cliente, j.campo, j.pivote, j.equipo, j.serial].join(' ')).includes(q));
+  }
+  function jobsListHTML() {
+    const list = jobsFiltered();
+    const n = S.jobs.length;
+    return `<p class="card-sub num" style="margin:0 2px">${list.length === n ? `${n} ${n === 1 ? 'trabajo' : 'trabajos'}` : `${list.length} de ${n} trabajos`}</p>
+      <div class="list">${list.length ? list.map(jobItem).join('') : `<div class="empty">Ningún trabajo coincide con la búsqueda.</div>`}</div>`;
+  }
+  function viewJobs() {
+    return `${appbar('Mis trabajos', false)}<main class="content">
+      <label class="field"><span class="label">Buscar</span><input class="input" id="jobs-q" type="search" placeholder="Cliente, campo, pivote o serie" value="${esc(S.jobsQ || '')}" autocomplete="off"></label>
+      <div id="jobs-list" style="display:grid;gap:10px">${jobsListHTML()}</div></main>`;
   }
 
   // ---------- asistente ----------
@@ -1111,7 +1137,8 @@
       case 'sync': syncAll(); break;
       case 'update': applyUpdate(); break;
       case 'diag': setScreen('diag'); break;
-      case 'open-job': S.jobView = t.dataset.id; setScreen('job'); break;
+      case 'open-job': S.jobFrom = S.screen; S.jobView = t.dataset.id; setScreen('job'); break;
+      case 'all-jobs': S.jobsQ = ''; setScreen('jobs'); break;
       case 'pick-op': localStorage.setItem('operario', JSON.stringify({ key: t.dataset.key, name: t.dataset.name })); S.operario = { key: t.dataset.key, name: t.dataset.name }; setScreen('home'); break;
       case 'save-op': {
         const v = ($('#op-name') || {}).value || '';
@@ -1177,6 +1204,7 @@
 
   appEl.addEventListener('input', e => {
     const t = e.target;
+    if (t.id === 'jobs-q') { S.jobsQ = t.value; const l = $('#jobs-list'); if (l) l.innerHTML = jobsListHTML(); return; }
     if (t.dataset.field && S.draft) {
       const f = t.dataset.field;
       S.draft[f] = t.value;
