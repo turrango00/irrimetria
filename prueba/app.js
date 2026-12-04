@@ -85,7 +85,10 @@
     { key: 'voladizo', name: 'Voladizo', short: 'Voladizo', icon: 'milestone', where: 'Parate debajo del extremo del voladizo, con el pivote detenido.' }
   ];
   // Un punto cuenta como resuelto si está medido, o si es la calle y el pivote no tiene calle.
-  const ptDone = (d, key) => !!d.puntos[key] || (key === 'calle' && d.sinCalle === true);
+  // Field Commander: tiene GPS propio, así que el voladizo y el ángulo del panel no hacen falta;
+  // solo se calcula el rumbo de la calle respecto al norte.
+  const isFC = d => d && d.dispositivo === 'FC';
+  const ptDone = (d, key) => !!d.puntos[key] || (key === 'calle' && d.sinCalle === true) || (key === 'voladizo' && isFC(d));
   const STEPS = ['Ubicación del trabajo', 'Tipo de trabajo', 'Dispositivo', 'Datos del dispositivo', 'Coordenadas', 'Resultado y revisión'];
   // El paso 3 interno se muestra en dos pantallas: elegir dispositivo (3) y sus datos (4).
   const dispStep = d => d.step < 3 ? d.step : d.step === 3 ? (d.devDet ? 4 : 3) : d.step + 1;
@@ -556,7 +559,7 @@
     const p = PUNTOS[d.sub];
     const pt = d.puntos[p.key];
     const mode = S.coordMode[p.key] || 'gps';
-    const ptInfo = (q, key) => (!q && key === 'calle' && d.sinCalle === true) ? 'Sin calle' : !q ? 'Falta' : q.acc != null ? `±${nf(q.acc, 1)} m` : (q.metodo === 'foto' ? 'Foto' : 'Manual');
+    const ptInfo = (q, key) => (!q && key === 'calle' && d.sinCalle === true) ? 'Sin calle' : (!q && key === 'voladizo' && isFC(d)) ? 'Opcional' : !q ? 'Falta' : q.acc != null ? `±${nf(q.acc, 1)} m` : (q.metodo === 'foto' ? 'Foto' : 'Manual');
     const pts = `<div class="points">${PUNTOS.map((x, i) => { const q = d.puntos[x.key]; const ok = ptDone(d, x.key); const bad = q && q.acc != null && q.acc > CFG.gps.buena; return `<button class="pt ${i === d.sub ? 'now' : ''} ${ok ? 'done' : ''}" data-act="goto-pt" data-i="${i}">${icon(ok ? 'circle-check' : x.icon)}<span>${esc(x.short)}</span><span class="pt-acc num ${bad ? 'bad' : ''}">${esc(ptInfo(q, x.key))}</span></button>`; }).join('')}</div>`;
     const where = `<div class="where"><span class="badge-icon">${icon(p.icon, 'i-l')}</span><div><h2 class="title">${esc(p.name)}</h2><p class="lead">${esc(p.where)}</p></div></div>`;
     let body;
@@ -574,7 +577,8 @@
         <button role="tab" aria-selected="${mode === 'manual'}" data-act="mode" data-mode="manual">${icon('keyboard', 'i-s')}Manual</button>
         <button role="tab" aria-selected="${mode === 'foto'}" data-act="mode" data-mode="foto">${icon('camera', 'i-s')}Foto</button></div>
       <div id="method">${mode === 'gps' ? instrumentHTML() : mode === 'manual' ? manualHTML(p.key) : fotoGpsHTML(p.key)}</div>`;
-    const extra = p.key === 'voladizo' ? `
+    const fcNote = p.key === 'voladizo' && isFC(d) && !pt ? `<div class="banner info">${icon('info')}<div><b>Opcional en Field Commander</b>El FC tiene GPS integrado: no hace falta el voladizo ni el ángulo del panel. Si querés, medilo igual para el registro.<br><button class="btn btn-secondary" data-act="next" style="margin-top:10px">Seguir sin voladizo${icon('chevron-right')}</button></div></div>` : '';
+    const extra = p.key === 'voladizo' && !isFC(d) ? `
       <div class="card">
         <div class="field" data-wrap="anguloPanel"><label class="label" for="f-ang">Ángulo que marca el panel</label>
           <div class="input-wrap"><input class="input num" id="f-ang" data-field="anguloPanel" inputmode="decimal" value="${esc(d.anguloPanel)}" placeholder="Ej.: 132,5"><span class="suffix">°</span></div>
@@ -582,7 +586,7 @@
         <div style="margin-top:14px"><div class="check" role="checkbox" tabindex="0" aria-checked="${!!d.pivoteDetenido}" data-act="toggle-detenido" data-wrap="pivoteDetenido">
           <span class="box">${icon('check')}</span><div><b>El pivote quedó detenido</b><span>Entre la medición del voladizo y la lectura del panel.</span></div></div></div>
       </div>` : '';
-    return [`${pts}${where}${body}${extra}`, coordsBottom(d)];
+    return [`${pts}${where}${fcNote}${body}${extra}`, coordsBottom(d)];
   }
 
   function confirmedCard(pt, p) {
@@ -603,7 +607,7 @@
     const pt = d.puntos[p.key];
     const mode = S.coordMode[p.key] || 'gps';
     if (p.key === 'calle' && !pt && d.sinCalle == null) return `<button class="btn btn-primary" disabled>Respondé si tiene calle</button>`;
-    if (pt || ptDone(d, p.key)) {
+    if (pt || (ptDone(d, p.key) && !(p.key === 'voladizo' && isFC(d)))) {
       const nextI = [1, 2, 3].map(k => (d.sub + k) % 3).find(i => !ptDone(d, PUNTOS[i].key));
       if (nextI != null) return `<button class="btn btn-primary" data-act="next-pt" data-i="${nextI}">Ir a ${esc(PUNTOS[nextI].short.toLowerCase())}${icon('chevron-right')}</button>`;
       return `<button class="btn btn-primary" data-act="next">Ver resultado${icon('chevron-right')}</button>`;
@@ -858,15 +862,20 @@
     const { centro, calle, voladizo } = d.puntos;
     const ang = parseFloat(String(d.anguloPanel).replace(',', '.'));
     const sinCalle = d.sinCalle === true;
-    if (!centro || !voladizo || (!calle && !sinCalle) || !isFinite(ang)) return null;
     let r;
-    if (sinCalle) {
+    if (isFC(d)) {
+      if (!centro || (!calle && !sinCalle)) return null;
+      const rc = calle ? G.bearing(centro, calle) : null;
+      r = { fc: true, rumboVoladizo: voladizo ? G.bearing(centro, voladizo) : null, rumboCalle: rc, angulo0: null, anguloCamino: rc,
+        distVoladizo: voladizo ? G.distance(centro, voladizo) : null, distCalle: calle ? G.distance(centro, calle) : null, sinCalle };
+    } else if (!centro || !voladizo || (!calle && !sinCalle) || !isFinite(ang)) return null;
+    else if (sinCalle) {
       const rv = G.bearing(centro, voladizo);
       r = { rumboVoladizo: rv, rumboCalle: null, angulo0: G.norm360(rv - ang), anguloCamino: null, distVoladizo: G.distance(centro, voladizo), distCalle: null, sinCalle: true };
     } else r = G.computeAngles(centro, calle, voladizo, ang);
     const warns = [];
     const [vMin, vMax] = CFG.distancias.voladizo, [cMin, cMax] = CFG.distancias.calle;
-    if (r.distVoladizo < vMin || r.distVoladizo > vMax) warns.push(`La distancia del centro al voladizo es de ${fmtM(r.distVoladizo)}: no parece la de un pivote. Revisá esos puntos.`);
+    if (r.distVoladizo != null && (r.distVoladizo < vMin || r.distVoladizo > vMax)) warns.push(`La distancia del centro al voladizo es de ${fmtM(r.distVoladizo)}: no parece la de un pivote. Revisá esos puntos.`);
     if (r.distCalle != null && (r.distCalle < cMin || r.distCalle > cMax)) warns.push(`La distancia del centro a la calle es de ${fmtM(r.distCalle)}. Revisá esos puntos.`);
     PUNTOS.forEach(p => {
       const pt = d.puntos[p.key];
@@ -874,18 +883,18 @@
       if (pt.acc != null && pt.acc > CFG.gps.buena) warns.push(`${p.name}: precisión de ±${nf(pt.acc, 1)} m, mayor a ${CFG.gps.buena} m.`);
       if (pt.decimals != null && pt.decimals < 5) warns.push(`${p.name}: la coordenada tiene pocos decimales; el error puede pasar los 10 m.`);
     });
-    return Object.assign(r, { anguloPanel: ang, advertencias: warns });
+    return Object.assign(r, { anguloPanel: r.fc ? null : ang, advertencias: warns });
   }
 
   function resultBlock(d, res, readOnly) {
     const copyBtn = (v, label) => `<button class="copy-btn" data-act="copy" data-value="${v.toFixed(1)}" aria-label="Copiar ${esc(label)}">${icon('copy', 'i-s')}Copiar</button>`;
     return `
       <div class="results">
-        <div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(res.angulo0)}</div></div>${copyBtn(res.angulo0, 'Panel 0')}</div>
-        ${res.anguloCamino != null ? `<div class="result"><div><div class="r-label">Camino del pivot</div><div class="r-val num">${fmtAngle(res.anguloCamino)}</div></div>${copyBtn(res.anguloCamino, 'Camino del pivot')}</div>` : `<div class="banner info">${icon('info')}<div>Sin calle de acceso: solo se calcula Panel 0.</div></div>`}
+        ${res.fc ? `<div class="banner info">${icon('info')}<div><b>Field Commander</b>Tiene GPS integrado: solo se calcula la calle respecto al norte.</div></div>` : `<div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(res.angulo0)}</div></div>${copyBtn(res.angulo0, 'Panel 0')}</div>`}
+        ${res.anguloCamino != null ? `<div class="result"><div><div class="r-label">Camino del pivot</div><div class="r-val num">${fmtAngle(res.anguloCamino)}</div></div>${copyBtn(res.anguloCamino, 'Camino del pivot')}</div>` : res.fc ? `<div class="banner info">${icon('info')}<div>Sin calle de acceso: no hay ángulo para calcular. Se registra el centro.</div></div>` : `<div class="banner info">${icon('info')}<div>Sin calle de acceso: solo se calcula Panel 0.</div></div>`}
       </div>
       <div class="schematic" id="schematic"></div>
-      <div class="dist">${res.distCalle != null ? `<div class="card"><span>Centro a voladizo</span><b class="num">${fmtM(res.distVoladizo)}</b></div><div class="card"><span>Centro a calle</span><b class="num">${fmtM(res.distCalle)}</b></div>` : `<div class="card" style="grid-column:1/-1"><span>Centro a voladizo</span><b class="num">${fmtM(res.distVoladizo)}</b></div>`}</div>
+      <div class="dist">${res.fc ? [['Centro a calle', res.distCalle], ['Centro a voladizo', res.distVoladizo]].filter(x => x[1] != null).map(([k, v], i, a) => `<div class="card"${a.length === 1 ? ' style="grid-column:1/-1"' : ''}><span>${k}</span><b class="num">${fmtM(v)}</b></div>`).join('') : res.distCalle != null ? `<div class="card"><span>Centro a voladizo</span><b class="num">${fmtM(res.distVoladizo)}</b></div><div class="card"><span>Centro a calle</span><b class="num">${fmtM(res.distCalle)}</b></div>` : `<div class="card" style="grid-column:1/-1"><span>Centro a voladizo</span><b class="num">${fmtM(res.distVoladizo)}</b></div>`}</div>
       ${res.advertencias.length ? `<div class="banner warn">${icon('triangle-alert')}<div><b>Revisá antes de ${readOnly ? 'usar estos valores' : 'guardar'}</b>${res.advertencias.map(esc).join('<br>')}</div></div>` : ''}`;
   }
 
@@ -899,14 +908,14 @@
       sec('Ubicación', 1, [['Cliente', d.cliente], ['Campo', d.campo], ['Pivote', d.pivote], ['Nº de equipo', d.equipo], ['Instaladores', [d.operario && d.operario.name, d.acompanante].filter(Boolean).join(' y ')], ['Fecha', fmtDate(d.createdAt)]]),
       sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de tablero', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
       sec('Datos del equipo', 3, [['Configuración', d.configuracion], ['Caudal de cartilla', d.caudal && d.caudal + ' m³/h'], ['Lámina mínima', d.lamina && d.lamina + ' mm'], ['Horas vuelta al 100%', d.horasVuelta && d.horasVuelta + ' h'], ['Tensión de panel', d.tensionPanel && d.tensionPanel + ' V'], ['Presión de panel', d.presionPanel && d.presionPanel + ' bar'], ['Presión de manómetro', d.presionManometro && d.presionManometro + ' bar']]),
-      sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', d.sinCalle === true ? 'Sin calle de acceso' : ptxt(d.puntos.calle)], ['Voladizo', ptxt(d.puntos.voladizo)], ['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])
+      sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', d.sinCalle === true ? 'Sin calle de acceso' : ptxt(d.puntos.calle)], ['Voladizo', isFC(d) && !d.puntos.voladizo ? 'No hace falta (FC)' : ptxt(d.puntos.voladizo)], ...(isFC(d) ? [] : [['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])])
     ].join('');
   }
 
   function step5(d) {
     const res = computeResult(d);
-    if (!res) return [`<div class="banner error">${icon('circle-alert')}<div>Faltan coordenadas o el ángulo del panel.</div></div>`, `<button class="btn btn-secondary" data-act="edit-step" data-step="4">Volver a coordenadas</button>`];
-    return [`<div><h2 class="title">Resultado</h2><p class="lead">${d.sinCalle === true ? 'Calculado con el centro, el voladizo y el ángulo del panel.' : 'Calculado con las tres coordenadas y el ángulo del panel.'}</p></div>${resultBlock(d, res)}<h2 class="section-h" style="margin-bottom:0">Revisá los datos</h2>${reviewBlock(d, true)}`,
+    if (!res) return [`<div class="banner error">${icon('circle-alert')}<div>${isFC(d) ? 'Falta el centro o la calle.' : 'Faltan coordenadas o el ángulo del panel.'}</div></div>`, `<button class="btn btn-secondary" data-act="edit-step" data-step="4">Volver a coordenadas</button>`];
+    return [`<div><h2 class="title">Resultado</h2><p class="lead">${isFC(d) ? 'Calculado con el centro y la calle.' : d.sinCalle === true ? 'Calculado con el centro, el voladizo y el ángulo del panel.' : 'Calculado con las tres coordenadas y el ángulo del panel.'}</p></div>${resultBlock(d, res)}<h2 class="section-h" style="margin-bottom:0">Revisá los datos</h2>${reviewBlock(d, true)}`,
       `<button class="btn btn-primary" data-act="save-job">${icon('save')}Guardar trabajo</button>`];
   }
 
@@ -918,6 +927,7 @@
 
   // Esquema del pivote con las coordenadas reales, norte arriba.
   function schematicSVG(d, res) {
+    if (res.fc) return schematicFC(d, res);
     const C = d.puntos.centro, V = d.puntos.voladizo, A = d.puntos.calle;
     const hasCalle = !!A && res.anguloCamino != null;
     const lv = G.toLocal(C, V), la = hasCalle ? G.toLocal(C, A) : { x: 0, y: 0 };
@@ -972,6 +982,30 @@
     </svg>`;
   }
 
+  // Esquema del Field Commander: norte, calle (y voladizo si se midió).
+  function schematicFC(d, res) {
+    const C = d.puntos.centro, V = d.puntos.voladizo, A = d.puntos.calle;
+    if (!C || (!A && !V)) return '';
+    const W = 340, H = 300, cx = 170, cy = 160, maxR = 108;
+    const k = maxR / Math.max(res.distCalle || 0, res.distVoladizo || 0, 1);
+    const P = (b, r) => [cx + r * Math.sin(b * Math.PI / 180), cy - r * Math.cos(b * Math.PI / 180)];
+    const loc = q => { const l = G.toLocal(C, q); return [cx + l.x * k, cy - l.y * k]; };
+    const arc = (b2, r) => { const dl = G.norm360(b2); if (dl < 0.5) return ''; const s = P(0, r), e = P(dl, r); return `M${s[0].toFixed(1)} ${s[1].toFixed(1)} A${r} ${r} 0 ${dl > 180 ? 1 : 0} 1 ${e[0].toFixed(1)} ${e[1].toFixed(1)}`; };
+    const lab = (pt, txt, color, b) => { const sn = Math.sin(b * Math.PI / 180), cs = -Math.cos(b * Math.PI / 180); let x = pt[0] + sn * 14, y = pt[1] + cs * 14 + 4, an = sn > .3 ? 'start' : sn < -.3 ? 'end' : 'middle'; const w = txt.length * 7.4; if (an === 'start' && x + w > W - 6) { an = 'end'; x = pt[0] - 8; y = pt[1] - 14; } if (an === 'end' && x - w < 6) { an = 'start'; x = pt[0] + 8; y = pt[1] - 14; } return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${an}" font-size="12.5" font-weight="700" fill="${color}" paint-order="stroke" stroke="#fff" stroke-width="3">${txt}</text>`; };
+    const pa = A ? loc(A) : null, pv = V ? loc(V) : null, mid = A ? P(res.rumboCalle / 2, 58) : null;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Esquema con el norte arriba">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#526477"/></marker></defs>
+      <circle cx="${cx}" cy="${cy}" r="${maxR}" fill="#EAF3FB" fill-opacity=".55" stroke="#B6C6D6" stroke-dasharray="4 4"/>
+      <line x1="${cx}" y1="${cy}" x2="${cx}" y2="22" stroke="#526477" stroke-width="1.5" marker-end="url(#ar)"/>
+      <text x="${cx}" y="16" text-anchor="middle" font-size="13" font-weight="800" fill="#13263A">N</text>
+      ${A ? `<path d="${arc(res.rumboCalle, 46)}" fill="none" stroke="#0FA3D6" stroke-width="2"/>
+      <text x="${mid[0].toFixed(1)}" y="${(mid[1] + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="#0A7EA8" paint-order="stroke" stroke="#fff" stroke-width="3">${nf(res.rumboCalle, 1)}°</text>
+      <line x1="${cx}" y1="${cy}" x2="${pa[0].toFixed(1)}" y2="${pa[1].toFixed(1)}" stroke="#0FA3D6" stroke-width="3"/><circle cx="${pa[0].toFixed(1)}" cy="${pa[1].toFixed(1)}" r="6" fill="#0FA3D6"/>${lab(pa, 'Calle', '#0A7EA8', res.rumboCalle)}` : ''}
+      ${V ? `<line x1="${cx}" y1="${cy}" x2="${pv[0].toFixed(1)}" y2="${pv[1].toFixed(1)}" stroke="#082B4D" stroke-width="3"/><circle cx="${pv[0].toFixed(1)}" cy="${pv[1].toFixed(1)}" r="6" fill="#082B4D"/>${lab(pv, 'Voladizo', '#082B4D', res.rumboVoladizo)}` : ''}
+      <circle cx="${cx}" cy="${cy}" r="7" fill="#fff" stroke="#082B4D" stroke-width="3"/>
+    </svg>`;
+  }
+
   async function saveJob() {
     const d = S.draft;
     const res = computeResult(d);
@@ -1004,7 +1038,7 @@
         <div class="done-hero"><div class="circle">${icon('check')}</div><h2 class="title">Trabajo guardado en el celular</h2><p class="lead">${esc(job ? [job.pivote, job.campo].join(', ') : '')}</p></div>
         ${sendState(job)}
         ${job ? `<div class="results">
-          <div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(job.resultado.angulo0)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.angulo0.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div>
+          ${job.resultado.angulo0 != null ? `<div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(job.resultado.angulo0)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.angulo0.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div>` : ''}
           ${job.resultado.anguloCamino != null ? `<div class="result"><div><div class="r-label">Camino del pivot</div><div class="r-val num">${fmtAngle(job.resultado.anguloCamino)}</div></div><button class="copy-btn" data-act="copy" data-value="${job.resultado.anguloCamino.toFixed(1)}">${icon('copy', 'i-s')}Copiar</button></div>` : ''}</div>` : ''}
       </main>
       <footer class="bottom"><button class="btn btn-secondary" data-act="home">${icon('house')}Inicio</button><button class="btn btn-primary" data-act="new">${icon('plus')}Otro trabajo</button></footer>`;
@@ -1172,7 +1206,7 @@
         }
         const errs = validate(d.step);
         if (errs.length) return showErrors(errs);
-        if (d.step === 4) {
+        if (d.step === 4 && !isFC(d)) {
           const ang = parseFloat(String(d.anguloPanel).replace(',', '.'));
           const e2 = [];
           if (!isFinite(ang) || ang < 0 || ang >= 360) e2.push(['anguloPanel', 'Escribí el ángulo del panel, entre 0 y 359,9°.']);
