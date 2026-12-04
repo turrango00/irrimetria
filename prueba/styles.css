@@ -104,7 +104,7 @@ button { font: inherit; color: inherit; }
 .conn.off .dot { background: var(--warn); }
 
 .progress { padding: 4px 8px 14px; }
-.segs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.segs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .segs i { height: 4px; border-radius: 2px; background: var(--brand-line); transition: background var(--dur); }
 .segs i.done { background: var(--accent); }
 .segs i.now { background: var(--on-brand); }

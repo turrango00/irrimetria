@@ -86,7 +86,9 @@
   ];
   // Un punto cuenta como resuelto si está medido, o si es la calle y el pivote no tiene calle.
   const ptDone = (d, key) => !!d.puntos[key] || (key === 'calle' && d.sinCalle === true);
-  const STEPS = ['Ubicación del trabajo', 'Tipo de trabajo', 'Dispositivo', 'Coordenadas', 'Resultado y revisión'];
+  const STEPS = ['Ubicación del trabajo', 'Tipo de trabajo', 'Dispositivo', 'Datos del dispositivo', 'Coordenadas', 'Resultado y revisión'];
+  // El paso 3 interno se muestra en dos pantallas: elegir dispositivo (3) y sus datos (4).
+  const dispStep = d => d.step < 3 ? d.step : d.step === 3 ? (d.devDet ? 4 : 3) : d.step + 1;
 
   // ---------- operario ----------
   function resolveOperario() {
@@ -120,6 +122,7 @@
   function back() {
     if (S.screen === 'wizard') {
       const d = S.draft;
+      if (d.step === 3 && d.devDet) { d.devDet = false; saveDraft(); return render('back'); }
       if (d.step > 1) { d.step--; saveDraft(); return render('back'); }
       return setScreen('home', 'back');
     }
@@ -329,7 +332,7 @@
       blocks += `<div class="banner info">${icon('refresh-cw')}<div><b>Hay una versión nueva de la app</b>Tus trabajos y borradores se conservan.<br><button class="btn btn-secondary" data-act="update">Actualizar ahora</button></div></div>`;
     }
     if (d) {
-      blocks += `<button class="card card-row tap" data-act="continue"><span class="badge-icon">${icon('play')}</span><span class="grow"><span class="card-title">Continuar trabajo</span><span class="card-sub" style="display:block">${esc([d.pivote, d.campo].filter(Boolean).join(', ') || 'Sin datos todavía')}. Paso ${d.step} de 5</span></span>${icon('chevron-right')}</button>`;
+      blocks += `<button class="card card-row tap" data-act="continue"><span class="badge-icon">${icon('play')}</span><span class="grow"><span class="card-title">Continuar trabajo</span><span class="card-sub" style="display:block">${esc([d.pivote, d.campo].filter(Boolean).join(', ') || 'Sin datos todavía')}. Paso ${dispStep(d)} de ${STEPS.length}</span></span>${icon('chevron-right')}</button>`;
     }
     if (pend.length) {
       const one = pend.length === 1;
@@ -384,8 +387,8 @@
     const d = S.draft;
     return `<header class="appbar">
       <div class="appbar-row"><button class="icon-btn" data-act="back" aria-label="Volver">${icon('chevron-left')}</button><h1>${esc(title)}</h1>${pruebaChip()}${connChip()}</div>
-      ${showProgress ? `<div class="progress"><div class="segs" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i + 1 < d.step ? 'done' : i + 1 === d.step ? 'now' : ''}"></i>`).join('')}</div>
-        <div class="step-label">Paso ${d.step} de 5. ${esc(STEPS[d.step - 1])}</div></div>` : ''}
+      ${showProgress ? `<div class="progress"><div class="segs" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i + 1 < dispStep(d) ? 'done' : i + 1 === dispStep(d) ? 'now' : ''}"></i>`).join('')}</div>
+        <div class="step-label">Paso ${dispStep(d)} de ${STEPS.length}. ${esc(STEPS[dispStep(d) - 1])}</div></div>` : ''}
     </header>`;
   }
 
@@ -465,13 +468,22 @@
   function step3(d) {
     const dev = devInfo(d.dispositivo);
     const tabl = allTableros();
+    if (d.devDet && d.dispositivo) return step3Datos(d, dev, tabl);
     return [`
-      <div><h2 class="title">Dispositivo</h2></div>
+      <div><h2 class="title">Dispositivo</h2><p class="lead">Elegí qué dispositivo vas a instalar. En el paso siguiente cargás sus datos.</p></div>
       <div class="choices" role="radiogroup">${CFG.dispositivos.map((x, i, arr) => `
         <button class="choice" role="radio" aria-checked="${d.dispositivo === x.id}" data-act="pick" data-field="dispositivo" data-value="${x.id}" ${i === arr.length - 1 && arr.length % 2 ? 'style="grid-column:1/-1;min-height:72px"' : ''}>
           <span class="c-code">${x.id === 'OTRO' ? icon('ellipsis', 'i-l') : esc(x.id)}</span><span class="c-name">${esc(x.label)}</span><span class="tick">${icon('check')}</span></button>`).join('')}</div>
       ${d.dispositivo === 'OTRO' ? `<div class="field" data-wrap="dispositivoOtro"><label class="label" for="f-do">¿Qué dispositivo?</label><input class="input" id="f-do" data-field="dispositivoOtro" value="${esc(d.dispositivoOtro)}"></div>` : ''}
-      ${d.dispositivo ? `
+`,
+      nextBtn()];
+  }
+  function step3Datos(d, dev, tabl) {
+    const nombre = d.dispositivo === 'OTRO' ? (d.dispositivoOtro || 'Otro') : `${dev.label} (${dev.id})`;
+    return [`
+      <div><h2 class="title">Datos del dispositivo</h2>
+        <div class="card card-row" style="margin-top:12px"><span class="badge-icon">${icon('cpu')}</span><span class="grow"><span class="card-sub" style="display:block">Dispositivo</span><span class="card-title">${esc(nombre)}</span></span><button class="btn btn-ghost" data-act="dev-change">${icon('pencil', 'i-s')}Cambiar</button></div>
+        <p class="lead" style="margin-top:12px">Completá los datos de abajo. Deslizá hasta el final antes de seguir.</p></div>
       <div class="card">
         <div class="field" data-wrap="serial"><label class="label" for="f-serial">Número de serie</label>
           <input class="input num" id="f-serial" data-field="serial" value="${esc(d.serial)}" placeholder="Ej.: 292947" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
@@ -484,7 +496,7 @@
         ${photoBlock('tablero', d)}
         <div class="field" data-wrap="nroPanel" style="margin-top:16px"><label class="label" for="f-nropanel">Nº de panel</label><input class="input num" id="f-nropanel" data-field="nroPanel" value="${esc(d.nroPanel)}" autocomplete="off" spellcheck="false"></div>
       </div>` : ''}
-      ${equipoCard(d)}` : ''}`,
+      ${equipoCard(d)}`,
       nextBtn()];
   }
   function equipoCard(d) {
@@ -1151,6 +1163,13 @@
           const fi = PUNTOS.findIndex(p => !ptDone(d, p.key));
           if (fi >= 0) { stopMeter(); d.sub = fi; saveDraft(); render('none'); return toast(`Falta medir: ${PUNTOS[fi].name}`, 'circle-alert'); }
         }
+        if (d.step === 3 && !d.devDet) {
+          const e3 = [];
+          if (!d.dispositivo) e3.push([null, 'Elegí el dispositivo.']);
+          else if (d.dispositivo === 'OTRO' && !String(d.dispositivoOtro || '').trim()) e3.push(['dispositivoOtro', 'Escribí qué dispositivo es.']);
+          if (e3.length) return showErrors(e3);
+          d.devDet = true; saveDraft(); render(); { const sc = $('.content'); sc && (sc.scrollTop = 0); } break;
+        }
         const errs = validate(d.step);
         if (errs.length) return showErrors(errs);
         if (d.step === 4) {
@@ -1186,7 +1205,8 @@
       case 'redo-pt': d.puntos[PUNTOS[d.sub].key] = null; saveDraft(); render('none'); break;
       case 'next-pt': stopMeter(); d.sub = +t.dataset.i; saveDraft(); render(); break;
       case 'toggle-detenido': d.pivoteDetenido = !d.pivoteDetenido; t.setAttribute('aria-checked', d.pivoteDetenido); saveDraft(); vibrate(10); break;
-      case 'edit-step': d.step = +t.dataset.step; d.sub = 0; saveDraft(); render('back'); break;
+      case 'edit-step': d.step = +t.dataset.step; d.sub = 0; d.devDet = d.step === 3; saveDraft(); render('back'); break;
+      case 'dev-change': d.devDet = false; saveDraft(); render('back'); break;
       case 'save-job': t.disabled = true; await saveJob(); break;
       case 'copy': {
         const ok = await copyText(t.dataset.value);
