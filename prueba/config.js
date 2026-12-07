@@ -16,7 +16,8 @@ self.APP_CONFIG = {
     dario: 'Darío',
     andres: 'Andrés',
     ian: 'Ian',
-    juandiego: 'Juan Diego'
+    juandiego: 'Juan Diego',
+    eduardoh: 'Eduardo H.'
   },
 
   tiposTrabajo: [
