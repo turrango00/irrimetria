@@ -66,6 +66,7 @@
     online: navigator.onLine,
     draft: null,
     jobs: [],
+    remote: [], remoteAt: 0,
     config: { campos: [], tableros: [] },
     screen: 'home',
     jobView: null,
@@ -315,7 +316,7 @@
       if (d.step === 4) mountCoords();
       if (d.step === 5) mountResult(d);
     }
-    if (S.screen === 'job') mountResult(S.jobs.find(j => j.id === S.jobView));
+    if (S.screen === 'job') { const jv = findJob(S.jobView); if (jv && jv.resultado) mountResult(jv); }
     if (S.screen === 'diag') mountDiag();
     loadThumbs();
   }
@@ -341,6 +342,47 @@
   }
 
   // ---------- pantalla: inicio ----------
+  // Trabajos propios: los del celular + los que bajaron del Sheet (cargados desde otro celular).
+  const allJobs = () => S.jobs.concat(S.remote.filter(r => !S.jobs.some(j => j.id === r.id)));
+  const findJob = id => S.jobs.find(j => j.id === id) || S.remote.find(j => j.id === id);
+  const sheetName = () => { const n = (S.operario && S.operario.name) || ''; return CFG.modoPrueba ? '[PRUEBA] ' + n : n; };
+  function fromSheet(t) {
+    const numOr = x => (x === '' || x == null || isNaN(Number(x))) ? null : Number(x);
+    const devRaw = String(t.dispositivo || ''), otro = /^Otro:?\s*/i.test(devRaw);
+    const presSplit = x => { const m = String(x == null ? '' : x).trim().match(/^([\d.,-]+)\s*(.*)$/); return m ? [m[1], m[2] || 'bar'] : [String(x || ''), '']; };
+    const [pp, ppu] = presSplit(t.presionPanel), [pm, pmu] = presSplit(t.presionManometro);
+    const puntos = { centro: t.centro, calle: t.calle, voladizo: t.voladizo };
+    const C = t.centro, fc = devRaw === 'FC';
+    const resultado = {
+      fc, sinCalle: !!t.sinCalle, angulo0: numOr(t.angulo0), anguloCamino: numOr(t.anguloCamino), anguloPanel: numOr(t.anguloPanel),
+      distVoladizo: numOr(t.distVoladizo), distCalle: numOr(t.distCalle),
+      rumboVoladizo: C && t.voladizo ? G.bearing(C, t.voladizo) : null, rumboCalle: C && t.calle ? G.bearing(C, t.calle) : null,
+      advertencias: String(t.advertencias || '').split('\n').filter(Boolean)
+    };
+    const fecha = Date.parse(t.fecha) || 0;
+    return {
+      id: t.id, remote: true, status: 'enviado', alta: !!t.alta, savedAt: fecha, createdAt: fecha,
+      operario: S.operario, acompanante: t.acompanante || '', cliente: t.cliente || '', campo: t.campo || '', pivote: t.pivote || '', equipo: String(t.equipo || ''),
+      tipoTrabajo: 'otro', tipoTrabajoOtro: t.tipo || '', dispositivo: otro ? 'OTRO' : devRaw, dispositivoOtro: otro ? devRaw.replace(/^Otro:?\s*/i, '') : '',
+      serial: String(t.serial || ''), tablero: t.tablero || '', nroPanel: String(t.nroPanel || ''), configuracion: t.configuracion || '',
+      caudal: t.caudal, lamina: t.lamina, horasVuelta: t.horasVuelta, tensionPanel: t.tensionPanel,
+      presionPanel: pp, presionPanelUnidad: ppu, presionManometro: pm, presionManometroUnidad: pmu,
+      puntos, sinCalle: !!t.sinCalle, anguloPanel: t.anguloPanel === '' ? '' : t.anguloPanel, pivoteDetenido: t.detenido === 'Sí',
+      resultado: (resultado.angulo0 != null || resultado.anguloCamino != null || fc) && C ? resultado : null
+    };
+  }
+  async function syncRemote() {
+    if (!S.online || !serverOk() || !S.operario) return;
+    try {
+      const r = await api({ action: 'mis_trabajos', nombre: sheetName() }, 25000);
+      if (!r || !r.ok || !Array.isArray(r.trabajos)) return;
+      S.remote = r.trabajos.map(fromSheet); S.remoteAt = Date.now();
+      // Los trabajos que sí están en este celular toman el estado de alta del Sheet.
+      for (const j of S.jobs) { const t = r.trabajos.find(x => x.id === j.id); if (t && !!j.alta !== !!t.alta) { j.alta = !!t.alta; await DB.put('jobs', j); } }
+      await DB.meta.set('remoteJobs', { at: S.remoteAt, list: S.remote });
+      if (S.screen === 'home' || S.screen === 'jobs') render('none');
+    } catch (e) { /* sin señal: queda la última lista */ }
+  }
   const isPend = j => j.status !== 'enviado' && j.status !== 'bloqueado';
   const photoIds = j => [j.serialFoto, j.tableroFoto, ...['centro', 'calle', 'voladizo'].map(k => j.puntos && j.puntos[k] && j.puntos[k].fotoId)].filter(Boolean);
   function statusChip(job) {
@@ -354,7 +396,8 @@
   function viewHome() {
     const d = S.draft;
     const pend = S.jobs.filter(isPend);
-    const recent = S.jobs.slice().sort((a, b) => b.savedAt - a.savedAt).slice(0, 8);
+    const todos = allJobs();
+    const recent = todos.slice().sort((a, b) => b.savedAt - a.savedAt).slice(0, 8);
     const name = S.operario ? S.operario.name : '';
     let blocks = '';
     if (S.updateReg) {
@@ -380,7 +423,7 @@
         <div style="display:grid;gap:12px;margin-top:16px">${blocks}</div>
         <h2 class="section-h">Mis trabajos</h2>
         <div class="list">${recent.length ? recent.map(jobItem).join('') : `<div class="empty">Todavía no cargaste trabajos. Tocá Nuevo trabajo para empezar.</div>`}</div>
-        ${S.jobs.length > recent.length ? `<button class="btn btn-secondary btn-block" style="margin-top:12px" data-act="all-jobs">${icon('list')}Ver todos mis trabajos (${S.jobs.length})</button>` : ''}
+        ${todos.length > recent.length ? `<button class="btn btn-secondary btn-block" style="margin-top:12px" data-act="all-jobs">${icon('list')}Ver todos mis trabajos (${todos.length})</button>` : ''}
         <div class="home-foot"><button class="btn-ghost btn" data-act="diag">${icon('activity', 'i-s')}Diagnóstico GPS</button><span class="num">v${esc(CFG.version)}</span></div>
       </div></div>`;
   }
@@ -389,26 +432,27 @@
     return `
           <button class="list-item tap" data-act="open-job" data-id="${esc(j.id)}">
             <span class="grow" style="flex:1;min-width:0"><span class="card-title" style="display:block">${esc(j.pivote || 'Sin pivote')}</span><span class="card-sub" style="display:block">${esc([j.campo, j.cliente].filter(Boolean).join(', '))}</span>
-            <span style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">${statusChip(j)}<span class="card-sub num">${esc(fmtDate(j.savedAt))}</span></span></span>
+            <span style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">${statusChip(j)}<span class="card-sub num">${esc(fmtDate(j.savedAt))}</span>${j.remote ? `<span class="card-sub">${icon('smartphone', 'i-s')} Otro celular</span>` : ''}</span></span>
             ${icon('chevron-right')}</button>`;
   }
 
   // ---------- pantalla: todos mis trabajos ----------
   function jobsFiltered() {
     const q = norm(S.jobsQ || '');
-    return S.jobs.slice().sort((a, b) => b.savedAt - a.savedAt)
+    return allJobs().sort((a, b) => b.savedAt - a.savedAt)
       .filter(j => !q || norm([j.cliente, j.campo, j.pivote, j.equipo, j.serial].join(' ')).includes(q));
   }
   function jobsListHTML() {
     const list = jobsFiltered();
-    const n = S.jobs.length;
+    const n = allJobs().length;
     return `<p class="card-sub num" style="margin:0 2px">${list.length === n ? `${n} ${n === 1 ? 'trabajo' : 'trabajos'}` : `${list.length} de ${n} trabajos`}</p>
       <div class="list">${list.length ? list.map(jobItem).join('') : `<div class="empty">Ningún trabajo coincide con la búsqueda.</div>`}</div>`;
   }
   function viewJobs() {
     return `${appbar('Mis trabajos', false)}<main class="content">
       <label class="field"><span class="label">Buscar</span><input class="input" id="jobs-q" type="search" placeholder="Cliente, campo, pivote o serie" value="${esc(S.jobsQ || '')}" autocomplete="off"></label>
-      <div id="jobs-list" style="display:grid;gap:10px">${jobsListHTML()}</div></main>`;
+      <div id="jobs-list" style="display:grid;gap:10px">${jobsListHTML()}</div>
+      <p class="card-sub" style="text-align:center;margin:4px 0 0">${S.remoteAt ? `Incluye los que cargaste desde otros celulares. Actualizado ${esc(fmtDate(S.remoteAt))}.` : S.online ? 'Buscando los que cargaste desde otros celulares…' : 'Sin señal: se muestran los de este celular.'}</p></main>`;
   }
 
   // ---------- asistente ----------
@@ -1085,8 +1129,13 @@
       <footer class="bottom"><button class="btn btn-secondary" data-act="home">${icon('house')}Inicio</button><button class="btn btn-primary" data-act="new">${icon('plus')}Otro trabajo</button></footer>`;
   }
   function viewJob() {
-    const job = S.jobs.find(j => j.id === S.jobView);
+    const job = findJob(S.jobView);
     if (!job) return '';
+    if (job.remote) return `${appbar(job.pivote || 'Trabajo', false)}<main class="content">
+      <div><h2 class="title">${esc(job.pivote)}</h2><p class="lead">${esc([job.campo, job.cliente].join(', '))}. ${esc(fmtDate(job.savedAt))}</p></div>
+      ${job.alta ? `<div class="banner ok">${icon('lock')}<div><b>Dado de alta en AgSense365</b>Juan ya lo cargó.</div></div>` : ''}
+      <div class="banner info">${icon('smartphone')}<div><b>Cargado desde otro celular</b>Acá lo podés ver. Para editarlo, usá el celular donde lo cargaste.</div></div>
+      ${job.resultado ? resultBlock(job, job.resultado, true) : ''}${reviewBlock(job, false)}</main>`;
     return `${appbar(job.pivote || 'Trabajo', false)}<main class="content">
       <div><h2 class="title">${esc(job.pivote)}</h2><p class="lead">${esc([job.campo, job.cliente].join(', '))}. ${esc(fmtDate(job.savedAt))}</p></div>
       ${job.alta ? `<div class="banner ok">${icon('lock')}<div><b>Dado de alta en AgSense365</b>Juan ya lo cargó, así que no se puede editar. Si hay que corregir algo, avisale a Juan.</div></div>`
@@ -1248,7 +1297,7 @@
       case 'update': applyUpdate(); break;
       case 'diag': setScreen('diag'); break;
       case 'open-job': S.jobFrom = S.screen; S.jobView = t.dataset.id; setScreen('job'); break;
-      case 'all-jobs': S.jobsQ = ''; setScreen('jobs'); syncEstados(); break;
+      case 'all-jobs': S.jobsQ = ''; setScreen('jobs'); syncEstados(); syncRemote(); break;
       case 'pick-op': localStorage.setItem('operario', JSON.stringify({ key: t.dataset.key, name: t.dataset.name })); S.operario = { key: t.dataset.key, name: t.dataset.name }; setScreen('home'); break;
       case 'save-op': {
         const v = ($('#op-name') || {}).value || '';
@@ -1354,6 +1403,7 @@
     try {
       await DB.open();
       S.jobs = await DB.all('jobs');
+      const rc = await DB.meta.get('remoteJobs'); if (rc && Array.isArray(rc.list)) { S.remote = rc.list; S.remoteAt = rc.at || 0; }
       const activeId = await DB.meta.get('activeDraft');
       if (activeId) S.draft = (await DB.get('drafts', activeId)) || null;
     } catch (e) { console.error(e); toast('No se pudo abrir el almacenamiento del celular', 'circle-alert'); }
@@ -1366,6 +1416,7 @@
     await loadConfig();
     await syncAll();
     syncEstados();
+    syncRemote();
   }
   boot();
   self.__app = { S, computeResult, render }; // para pruebas
