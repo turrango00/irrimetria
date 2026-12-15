@@ -558,6 +558,14 @@
 `,
       nextBtn()];
   }
+  // Sin número de serie el equipo no se puede rastrear: se pide el número o la foto de la etiqueta.
+  // Si la etiqueta no se puede leer, el instalador lo declara y queda como advertencia.
+  function sinSerialHTML(d) {
+    if (d.serial && d.serial.trim()) return '';
+    if (d.sinSerial) return `<div class="banner warn" style="margin-top:12px">${icon('triangle-alert')}<div><b>Marcado sin número de serie</b>Va a figurar como advertencia para Juan. Si después lo conseguís, editá el trabajo y cargalo.<br><button class="btn btn-ghost" data-act="sin-serial-no" style="padding-left:0;margin-top:4px">Deshacer</button></div></div>`;
+    if (d.serialFoto) return '';
+    return `<button class="btn btn-ghost" data-act="sin-serial" style="padding-left:0;margin-top:8px">${icon('circle-alert', 'i-s')}No se puede leer la etiqueta</button>`;
+  }
   function step3Datos(d, dev, tabl) {
     const nombre = d.dispositivo === 'OTRO' ? (d.dispositivoOtro || 'Otro') : `${dev.label} (${dev.id})`;
     return [`
@@ -565,9 +573,10 @@
         <div class="card card-row" style="margin-top:12px"><span class="badge-icon">${icon('cpu')}</span><span class="grow"><span class="card-sub" style="display:block">Dispositivo</span><span class="card-title">${esc(nombre)}</span></span><button class="btn btn-ghost" data-act="dev-change">${icon('pencil', 'i-s')}Cambiar</button></div>
         <p class="lead" style="margin-top:12px">Completá los datos de abajo. Deslizá hasta el final antes de seguir.</p></div>
       <div class="card">
-        <div class="field" data-wrap="serial"><label class="label" for="f-serial">Número de serie</label>
+        <div class="field" data-wrap="serial"><label class="label" for="f-serial">Número de serie <span class="req">obligatorio</span></label>
           <input class="input num" id="f-serial" data-field="serial" value="${esc(d.serial)}" placeholder="Ej.: 292947" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
         ${photoBlock('serial', d)}
+        <div id="sin-serial">${sinSerialHTML(d)}</div>
       </div>
       ${dev && dev.tablero ? `<div class="card">
         <div class="field" data-wrap="tablero"><label class="label" for="f-tablero">Modelo de tablero</label>
@@ -613,7 +622,9 @@
       if (!d.dispositivo) errs.push([null, 'Elegí el dispositivo.']);
       else {
         if (d.dispositivo === 'OTRO' && !d.dispositivoOtro.trim()) errs.push(['dispositivoOtro', 'Escribí qué dispositivo es.']);
-        // Serial: opcional. Modelo de tablero: obligatorio para CVP y FC (escrito o con foto).
+        // Serial: obligatorio (escrito o con foto de la etiqueta), salvo que se declare ilegible.
+        if (!String(d.serial || '').trim() && !d.serialFoto && !d.sinSerial) errs.push(['serial', 'Cargá el número de serie o sacale una foto a la etiqueta. Sin él, el equipo no se puede rastrear.']);
+        // Modelo de tablero: obligatorio para CVP y FC (escrito o con foto).
         const dev = devInfo(d.dispositivo);
         if (dev && dev.tablero && !d.tablero.trim() && !d.tableroFoto) errs.push(['tablero', 'Escribí el modelo de tablero o sacale una foto.']);
       }
@@ -959,6 +970,7 @@
       r = { rumboVoladizo: rv, rumboCalle: null, angulo0: G.norm360(rv - ang), anguloCamino: null, distVoladizo: G.distance(centro, voladizo), distCalle: null, sinCalle: true };
     } else r = G.computeAngles(centro, calle, voladizo, ang);
     const warns = [];
+    if (!String(d.serial || '').trim() && !d.serialFoto) warns.push('Sin número de serie: la etiqueta no se pudo leer. El equipo no se puede rastrear hasta cargarlo.');
     const [vMin, vMax] = CFG.distancias.voladizo, [cMin, cMax] = CFG.distancias.calle;
     if (r.distVoladizo != null && (r.distVoladizo < vMin || r.distVoladizo > vMax)) warns.push(`La distancia del centro al voladizo es de ${fmtM(r.distVoladizo)}: no parece la de un pivote. Revisá esos puntos.`);
     if (r.distCalle != null && (r.distCalle < cMin || r.distCalle > cMax)) warns.push(`La distancia del centro a la calle es de ${fmtM(r.distCalle)}. Revisá esos puntos.`);
@@ -997,7 +1009,7 @@
       <dl class="review">${rows.map(([k, v]) => `<div class="review-row"><dt>${k}</dt><dd class="num">${esc(v || '-')}</dd></div>`).join('')}</dl></div>`;
     return [
       sec('Ubicación', 1, [['Cliente', d.cliente], ['Campo', d.campo], ['Pivote', d.pivote], ['Nº de equipo', d.equipo], ['Instaladores', [d.operario && d.operario.name, d.acompanante].filter(Boolean).join(' y ')], ['Fecha', fmtDate(d.createdAt)]]),
-      sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de tablero', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
+      sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : d.sinSerial ? 'Sin número: la etiqueta no se pudo leer' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de tablero', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
       sec('Datos del equipo', 3, [['Configuración', d.configuracion], ['Caudal de cartilla', d.caudal && d.caudal + ' m³/h'], ['Lámina mínima', d.lamina && d.lamina + ' mm'], ['Horas vuelta al 100%', d.horasVuelta && d.horasVuelta + ' h'], ['Tensión de panel', d.tensionPanel && d.tensionPanel + ' V'], ['Presión de panel', presTxt(d.presionPanel, d.presionPanelUnidad)], ['Presión de manómetro', presTxt(d.presionManometro, d.presionManometroUnidad)]]),
       isUno(d) ? sec('Coordenadas', 4, [['Ubicación del equipo', ptxt(d.puntos.centro)]]) : sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', d.sinCalle === true ? 'Sin calle de acceso' : ptxt(d.puntos.calle)], ['Voladizo', isFC(d) && !d.puntos.voladizo ? 'No hace falta (FC)' : ptxt(d.puntos.voladizo)], ...(isFC(d) ? [] : [['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])])
     ].join('');
@@ -1363,6 +1375,11 @@
       }
       case 'manual-use': useManual(); break;
       case 'calle-si': d.sinCalle = false; saveDraft(); vibrate(10); render('none'); break;
+      case 'sin-serial': {
+        if (!(await confirmSheet('¿Guardar sin número de serie?', 'Sin el número el equipo no se puede rastrear en AgSense365. Usalo solo si la etiqueta no se puede leer ni fotografiar.', 'Sí, no se puede leer', 'Cancelar'))) break;
+        d.sinSerial = true; saveDraft(); { const b = $('#sin-serial'); if (b) b.innerHTML = sinSerialHTML(d); } const w = $('[data-wrap="serial"].invalid'); if (w) { w.classList.remove('invalid'); const m = $('.err-msg', w); m && m.remove(); } break;
+      }
+      case 'sin-serial-no': d.sinSerial = false; saveDraft(); { const b = $('#sin-serial'); if (b) b.innerHTML = sinSerialHTML(d); } break;
       case 'calle-no': stopMeter(); d.sinCalle = true; d.puntos.calle = null; saveDraft(); vibrate(10); render('none'); break;
       case 'redo-pt': d.puntos[PUNTOS[d.sub].key] = null; saveDraft(); render('none'); break;
       case 'next-pt': stopMeter(); d.sub = +t.dataset.i; saveDraft(); render(); break;
@@ -1391,6 +1408,7 @@
       const f = t.dataset.field;
       S.draft[f] = t.value;
       if (f === 'serial' || f === 'tablero') { if (S.draft[f + 'Fuente'] === 'foto') S.draft[f + 'Fuente'] = 'foto-editado'; }
+      if (f === 'serial') { if (t.value.trim()) S.draft.sinSerial = false; const b = $('#sin-serial'); if (b) b.innerHTML = sinSerialHTML(S.draft); }
       saveDraft();
       const w = t.closest('.field.invalid'); if (w) { w.classList.remove('invalid'); const m = $('.err-msg', w); m && m.remove(); }
       const box = $(`[data-sug="${f}"]`);
