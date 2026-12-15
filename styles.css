@@ -360,3 +360,5 @@ details.diag summary::-webkit-details-marker { display: none; }
 @media (min-width: 600px) {
   #app { max-width: 480px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--bg); }
 }
+.pt.off { opacity: .45; cursor: default; filter: grayscale(1); }
+.pt.off .pt-acc { font-style: italic; }
