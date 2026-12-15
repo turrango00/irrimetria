@@ -89,7 +89,12 @@
   // Field Commander: tiene GPS propio, así que el voladizo y el ángulo del panel no hacen falta;
   // solo se calcula el rumbo de la calle respecto al norte.
   const isFC = d => d && d.dispositivo === 'FC';
-  const ptDone = (d, key) => !!d.puntos[key] || (key === 'calle' && d.sinCalle === true) || (key === 'voladizo' && isFC(d));
+  // Aqua Trac, Crop Link y estación meteorológica: un solo punto (la ubicación del equipo), sin calle ni voladizo.
+  const UNO = ['AT', 'CL', 'WS'];
+  const isUno = d => d && UNO.includes(d.dispositivo);
+  const ptDone = (d, key) => !!d.puntos[key] || (key === 'calle' && d.sinCalle === true) || (key === 'voladizo' && isFC(d)) || ((key === 'calle' || key === 'voladizo') && isUno(d));
+  const UBIC = { key: 'centro', name: 'Ubicación del equipo', short: 'Ubicación', icon: 'locate-fixed', where: 'Parate junto al equipo instalado.' };
+  const ptShow = (d, p) => isUno(d) && p.key === 'centro' ? UBIC : p;
   const STEPS = ['Ubicación del trabajo', 'Tipo de trabajo', 'Dispositivo', 'Datos del dispositivo', 'Coordenadas', 'Resultado y revisión'];
   // El paso 3 interno se muestra en dos pantallas: elegir dispositivo (3) y sus datos (4).
   const dispStep = d => d.step < 3 ? d.step : d.step === 3 ? (d.devDet ? 4 : 3) : d.step + 1;
@@ -632,11 +637,12 @@
 
   // ---------- Paso 4: coordenadas ----------
   function step4(d) {
-    const p = PUNTOS[d.sub];
+    if (isUno(d) && d.sub) d.sub = 0;
+    const p = ptShow(d, PUNTOS[d.sub]);
     const pt = d.puntos[p.key];
     const mode = S.coordMode[p.key] || 'gps';
     const ptInfo = (q, key) => (!q && key === 'calle' && d.sinCalle === true) ? 'Sin calle' : (!q && key === 'voladizo' && isFC(d)) ? 'Opcional' : !q ? 'Falta' : q.acc != null ? `±${nf(q.acc, 1)} m` : (q.metodo === 'foto' ? 'Foto' : 'Manual');
-    const pts = `<div class="points">${PUNTOS.map((x, i) => { const q = d.puntos[x.key]; const ok = ptDone(d, x.key); const bad = q && q.acc != null && q.acc > CFG.gps.buena; return `<button class="pt ${i === d.sub ? 'now' : ''} ${ok ? 'done' : ''}" data-act="goto-pt" data-i="${i}">${icon(ok ? 'circle-check' : x.icon)}<span>${esc(x.short)}</span><span class="pt-acc num ${bad ? 'bad' : ''}">${esc(ptInfo(q, x.key))}</span></button>`; }).join('')}</div>`;
+    const pts = `<div class="points">${PUNTOS.map((x0, i) => { if (isUno(d) && i > 0) return ''; const x = ptShow(d, x0); const q = d.puntos[x.key]; const ok = ptDone(d, x.key); const bad = q && q.acc != null && q.acc > CFG.gps.buena; return `<button class="pt ${i === d.sub ? 'now' : ''} ${ok ? 'done' : ''}" data-act="goto-pt" data-i="${i}">${icon(ok ? 'circle-check' : x.icon)}<span>${esc(x.short)}</span><span class="pt-acc num ${bad ? 'bad' : ''}">${esc(ptInfo(q, x.key))}</span></button>`; }).join('')}</div>`;
     const where = `<div class="where"><span class="badge-icon">${icon(p.icon, 'i-l')}</span><div><h2 class="title">${esc(p.name)}</h2><p class="lead">${esc(p.where)}</p></div></div>`;
     let body;
     const askCalle = p.key === 'calle' && !pt && d.sinCalle !== false;
@@ -939,7 +945,10 @@
     const ang = parseFloat(String(d.anguloPanel).replace(',', '.'));
     const sinCalle = d.sinCalle === true;
     let r;
-    if (isFC(d)) {
+    if (isUno(d)) {
+      if (!centro) return null;
+      r = { uno: true, rumboVoladizo: null, rumboCalle: null, angulo0: null, anguloCamino: null, distVoladizo: null, distCalle: null, sinCalle: false };
+    } else if (isFC(d)) {
       if (!centro || (!calle && !sinCalle)) return null;
       const rc = calle ? G.bearing(centro, calle) : null;
       r = { fc: true, rumboVoladizo: voladizo ? G.bearing(centro, voladizo) : null, rumboCalle: rc, angulo0: null, anguloCamino: rc,
@@ -959,11 +968,17 @@
       if (pt.acc != null && pt.acc > CFG.gps.buena) warns.push(`${p.name}: precisión de ±${nf(pt.acc, 1)} m, mayor a ${CFG.gps.buena} m.`);
       if (pt.decimals != null && pt.decimals < 5) warns.push(`${p.name}: la coordenada tiene pocos decimales; el error puede pasar los 10 m.`);
     });
-    return Object.assign(r, { anguloPanel: r.fc ? null : ang, advertencias: warns });
+    return Object.assign(r, { anguloPanel: r.fc || r.uno ? null : ang, advertencias: warns });
   }
 
   function resultBlock(d, res, readOnly) {
     const copyBtn = (v, label) => `<button class="copy-btn" data-act="copy" data-value="${v.toFixed(1)}" aria-label="Copiar ${esc(label)}">${icon('copy', 'i-s')}Copiar</button>`;
+    if (res.uno) {
+      const c = d.puntos.centro, dv = devInfo(d.dispositivo);
+      return `<div class="banner info">${icon('info')}<div><b>${esc(dv ? dv.label : 'Este equipo')}: solo ubicación</b>No tiene calle ni voladizo, así que no hay ángulos para calcular. Se registra la ubicación del equipo.</div></div>
+        ${c ? `<div class="result"><div><div class="r-label">Ubicación</div><div class="r-val num" style="font-size:20px">${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}</div></div><button class="copy-btn" data-act="copy" data-value="${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}">${icon('copy', 'i-s')}Copiar</button></div>` : ''}
+        ${(res.advertencias || []).map(w => `<div class="banner warn">${icon('triangle-alert')}<div>${esc(w)}</div></div>`).join('')}`;
+    }
     return `
       <div class="results">
         ${res.fc ? `<div class="banner info">${icon('info')}<div><b>Field Commander</b>Tiene GPS integrado: solo se calcula la calle respecto al norte.</div></div>` : `<div class="result"><div><div class="r-label">Panel 0</div><div class="r-val num">${fmtAngle(res.angulo0)}</div></div>${copyBtn(res.angulo0, 'Panel 0')}</div>`}
@@ -984,14 +999,14 @@
       sec('Ubicación', 1, [['Cliente', d.cliente], ['Campo', d.campo], ['Pivote', d.pivote], ['Nº de equipo', d.equipo], ['Instaladores', [d.operario && d.operario.name, d.acompanante].filter(Boolean).join(' y ')], ['Fecha', fmtDate(d.createdAt)]]),
       sec('Trabajo y dispositivo', 3, [['Tipo de trabajo', tt], ['Dispositivo', dev], ['Número de serie', d.serial || (d.serialFoto ? 'Se lee de la foto al enviar' : '')], ...(devInfo(d.dispositivo) && devInfo(d.dispositivo).tablero ? [['Modelo de tablero', d.tablero || (d.tableroFoto ? 'Se lee de la foto al enviar' : '')], ['Nº de panel', d.nroPanel]] : [])]),
       sec('Datos del equipo', 3, [['Configuración', d.configuracion], ['Caudal de cartilla', d.caudal && d.caudal + ' m³/h'], ['Lámina mínima', d.lamina && d.lamina + ' mm'], ['Horas vuelta al 100%', d.horasVuelta && d.horasVuelta + ' h'], ['Tensión de panel', d.tensionPanel && d.tensionPanel + ' V'], ['Presión de panel', presTxt(d.presionPanel, d.presionPanelUnidad)], ['Presión de manómetro', presTxt(d.presionManometro, d.presionManometroUnidad)]]),
-      sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', d.sinCalle === true ? 'Sin calle de acceso' : ptxt(d.puntos.calle)], ['Voladizo', isFC(d) && !d.puntos.voladizo ? 'No hace falta (FC)' : ptxt(d.puntos.voladizo)], ...(isFC(d) ? [] : [['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])])
+      isUno(d) ? sec('Coordenadas', 4, [['Ubicación del equipo', ptxt(d.puntos.centro)]]) : sec('Coordenadas', 4, [['Centro', ptxt(d.puntos.centro)], ['Calle', d.sinCalle === true ? 'Sin calle de acceso' : ptxt(d.puntos.calle)], ['Voladizo', isFC(d) && !d.puntos.voladizo ? 'No hace falta (FC)' : ptxt(d.puntos.voladizo)], ...(isFC(d) ? [] : [['Ángulo del panel', d.anguloPanel !== '' ? String(d.anguloPanel).replace('.', ',') + '°' : ''], ['Pivote detenido', d.pivoteDetenido ? 'Sí' : 'No']])])
     ].join('');
   }
 
   function step5(d) {
     const res = computeResult(d);
-    if (!res) return [`<div class="banner error">${icon('circle-alert')}<div>${isFC(d) ? 'Falta el centro o la calle.' : 'Faltan coordenadas o el ángulo del panel.'}</div></div>`, `<button class="btn btn-secondary" data-act="edit-step" data-step="4">Volver a coordenadas</button>`];
-    return [`<div><h2 class="title">Resultado</h2><p class="lead">${isFC(d) ? 'Calculado con el centro y la calle.' : d.sinCalle === true ? 'Calculado con el centro, el voladizo y el ángulo del panel.' : 'Calculado con las tres coordenadas y el ángulo del panel.'}</p></div>${resultBlock(d, res)}<h2 class="section-h" style="margin-bottom:0">Revisá los datos</h2>${reviewBlock(d, true)}`,
+    if (!res) return [`<div class="banner error">${icon('circle-alert')}<div>${isUno(d) ? 'Falta la ubicación del equipo.' : isFC(d) ? 'Falta el centro o la calle.' : 'Faltan coordenadas o el ángulo del panel.'}</div></div>`, `<button class="btn btn-secondary" data-act="edit-step" data-step="4">Volver a coordenadas</button>`];
+    return [`<div><h2 class="title">Resultado</h2><p class="lead">${isUno(d) ? 'Este equipo solo registra su ubicación.' : isFC(d) ? 'Calculado con el centro y la calle.' : d.sinCalle === true ? 'Calculado con el centro, el voladizo y el ángulo del panel.' : 'Calculado con las tres coordenadas y el ángulo del panel.'}</p></div>${resultBlock(d, res)}<h2 class="section-h" style="margin-bottom:0">Revisá los datos</h2>${reviewBlock(d, true)}`,
       d.jobId ? `<div style="display:grid;gap:10px"><button class="btn btn-primary btn-block" data-act="save-job">${icon('send')}Guardar y enviar cambios</button><button class="btn btn-ghost btn-block" data-act="discard-edit">Descartar cambios</button></div>`
         : `<button class="btn btn-primary" data-act="save-job">${icon('save')}Guardar trabajo</button>`];
   }
@@ -999,7 +1014,7 @@
   function mountResult(d) {
     if (!d) return;
     const res = d.resultado || computeResult(d);
-    const el = $('#schematic'); if (el && res) el.innerHTML = schematicSVG(d, res);
+    const el = $('#schematic'); if (el && res && !res.uno) el.innerHTML = schematicSVG(d, res);
   }
 
   // Esquema del pivote con las coordenadas reales, norte arriba.
@@ -1319,7 +1334,7 @@
         }
         const errs = validate(d.step);
         if (errs.length) return showErrors(errs);
-        if (d.step === 4 && !isFC(d)) {
+        if (d.step === 4 && !isFC(d) && !isUno(d)) {
           const ang = parseFloat(String(d.anguloPanel).replace(',', '.'));
           const e2 = [];
           if (!isFinite(ang) || ang < 0 || ang >= 360) e2.push(['anguloPanel', 'Escribí el ángulo del panel, entre 0 y 359,9°.']);
