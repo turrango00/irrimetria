@@ -364,3 +364,6 @@ details.diag summary::-webkit-details-marker { display: none; }
 .pt.off .pt-acc { font-style: italic; }
 
 .req { font-size: 11px; font-weight: 700; color: var(--brand, #0D4D87); background: var(--tint, #EAF3FB); border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; }
+.points.five { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.points.five .pt { padding-left: 2px; padding-right: 2px; font-size: 12.5px; }
+.points.five .pt-acc { font-size: 10.5px; }
